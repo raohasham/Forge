@@ -1,7 +1,7 @@
 import FS from '@isomorphic-git/lightning-fs'
 import git from 'isomorphic-git'
 import { Buffer } from 'buffer'
-import type { Files } from '../model'
+import { decodeText, type Files } from '../model'
 
 globalThis.Buffer = Buffer
 const fs = new FS('forge-git')
@@ -23,7 +23,7 @@ export async function read(id: string, oid: string) {
   const args = await repo(id)
   const files: Files = {}
   for (const filepath of await git.listFiles({ ...args, ref: oid })) {
-    files[filepath] = new TextDecoder().decode((await git.readBlob({ ...args, oid, filepath })).blob)
+    files[filepath] = decodeText((await git.readBlob({ ...args, oid, filepath })).blob)
   }
   return files
 }

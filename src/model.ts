@@ -1,4 +1,10 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+export const MAX_DATABASE_BYTES = 8_000_000
+
+// Keep a leading UTF-8 byte order mark in source text when reading saved files.
+export const decodeText = (bytes: Uint8Array) =>
+  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+
 export type Files = Record<string, string>
 export type Workspace = {
   id: string
@@ -121,6 +127,8 @@ export function unpack(data: Uint8Array, name: string) {
   const contents = unzipSync(data, {
     filter: (f) => {
       validatePath(f.name)
+      if (f.name === '.forge-db.sqlite' && f.originalSize > MAX_DATABASE_BYTES)
+        throw Error('Database exceeds 8 MB.')
       if (seen.has(f.name)) throw Error('Duplicate archive entry.')
       seen.add(f.name)
       if (++count > 501 || (total += f.originalSize) > 24e6) throw Error('Archive too large.')
@@ -131,9 +139,9 @@ export function unpack(data: Uint8Array, name: string) {
   let db: Uint8Array | undefined
   for (const [p, v] of Object.entries(contents)) {
     if (p === '.forge-db.sqlite') {
-      if (strFromU8(v.slice(0, 15)) !== 'SQLite format 3') throw Error('Invalid database.')
+      if (strFromU8(v.slice(0, 16)) !== 'SQLite format 3\0') throw Error('Invalid database.')
       db = v
-    } else files[p] = new TextDecoder('utf-8', { fatal: true }).decode(v)
+    } else files[p] = decodeText(v)
   }
   if (!Object.keys(files).length && !db) throw Error('No source files found.')
   return { ...project(name, files), db }
