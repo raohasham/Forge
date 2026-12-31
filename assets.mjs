@@ -25,3 +25,41 @@ await build({
   minify: true,
   legalComments: 'inline',
 })
+
+// Precompile the unmodified starter to avoid a WebAssembly cold start on first open.
+await build({
+  entryPoints: ['src/starter/main.tsx.txt'],
+  bundle: true,
+  jsx: 'automatic',
+  minify: true,
+  outfile: 'public/runtime/orbit.js',
+  legalComments: 'inline',
+  plugins: [
+    {
+      name: 'starter-text',
+      setup(ctx) {
+        ctx.onResolve({ filter: /^\.\// }, ({ path, resolveDir }) => {
+          if (resolveDir.endsWith('starter'))
+            return {
+              path:
+                resolveDir +
+                '/' +
+                path +
+                (path.endsWith('css') ? '.txt' : path === './planets' ? '.ts.txt' : '.tsx.txt'),
+            }
+        })
+        ctx.onLoad({ filter: /\.txt$/ }, async ({ path }) => ({
+          contents: await (await import('node:fs/promises')).readFile(path, 'utf8'),
+          loader: path.endsWith('.css.txt') ? 'css' : 'tsx',
+        }))
+      },
+    },
+  ],
+})
+await build({
+  entryPoints: ['node_modules/monaco-editor/esm/vs/language/typescript/ts.worker.js'],
+  outfile: 'public/runtime/ts.worker.js',
+  bundle: true,
+  minify: true,
+  legalComments: 'inline',
+})

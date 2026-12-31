@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { GitCommitHorizontal } from 'lucide-react'
+import { Dialog, Tool } from './common'
+import { Diff } from './Editor'
+import { GitCommitHorizontal, FileDiff } from 'lucide-react'
 import type { Files, Workspace } from '../model'
 import { commit, read, log } from '../runtime/git'
 
@@ -17,6 +19,7 @@ export default function Source({
   const [items, set] = useState<Awaited<ReturnType<typeof log>>>([])
   const [base, update] = useState<Files>({})
   const [busy, lock] = useState(true)
+  const [diff, compare] = useState('')
   const [message, input] = useState('')
   async function refresh() {
     const list = await log(w.id)
@@ -56,13 +59,21 @@ export default function Source({
       >
         Commit all to main
       </button>
-      <h4>{busy ? 'Reading Git…' : changed.length + ' changes'}</h4>
+      <h4>{busy ? 'Reading Git…' : changed.length + (changed.length === 1 ? ' change' : ' changes')}</h4>
       {changed.map((p) => (
-        <button className="result" key={p} disabled={!Object.hasOwn(w.files, p)} onClick={() => open(p)}>
-          <span>{p}</span>
-          <b>{base[p] == null ? 'A' : w.files[p] == null ? 'D' : 'M'}</b>
-        </button>
+        <div className="change" key={p}>
+          <button className="result" disabled={!Object.hasOwn(w.files, p)} onClick={() => open(p)}>
+            <span>{p}</span>
+            <b>{base[p] == null ? 'A' : w.files[p] == null ? 'D' : 'M'}</b>
+          </button>
+          <Tool title={'Compare ' + p} icon={FileDiff} run={() => compare(p)} size={16} />
+        </div>
       ))}
+      {diff && (
+        <Dialog title={'HEAD → ' + diff} close={() => compare('')}>
+          <Diff path={diff} before={base[diff] ?? ''} after={w.files[diff] ?? ''} />
+        </Dialog>
+      )}
       <h4>Local commits</h4>
       {items.map((item) => (
         <button

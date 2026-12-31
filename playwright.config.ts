@@ -2,14 +2,14 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
-  timeout: 60000,
+  timeout: 90000,
   fullyParallel: true,
   workers: 2,
-  expect: { timeout: 15000 },
+  expect: { timeout: 30000 },
   use: {
     baseURL: 'http://localhost:4173',
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   webServer: {

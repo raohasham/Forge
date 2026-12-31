@@ -1,3 +1,4 @@
+import main from './starter/main.tsx.txt?raw'
 import app from './starter/App.tsx.txt?raw'
 import planet from './starter/Planet.tsx.txt?raw'
 import styles from './starter/styles.css.txt?raw'
@@ -37,8 +38,7 @@ export function starter(name = 'orbit', kind: string = templates[0]) {
     })
   const w = project(name, {
     'src/App.tsx': app,
-    'src/main.tsx':
-      "import React from 'react'\nimport { createRoot } from 'react-dom/client'\nimport App from './App'\n\ncreateRoot(document.getElementById('root')!).render(<App />)\n",
+    'src/main.tsx': main,
     'src/Planet.tsx': planet,
     'src/planets.ts': data,
     'src/styles.css': styles,

@@ -1,3 +1,4 @@
+import { starter } from '../templates'
 import * as esbuild from 'esbuild-wasm'
 import wasmURL from 'esbuild-wasm/esbuild.wasm?url'
 import { ext, folder, type Files } from '../model'
@@ -59,23 +60,46 @@ const policy =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
 const safe = (value: string) => value.replace(/<\/script/gi, '<\\/script')
 
-export async function compile(files: Files, entry = 'index.html') {
-  await prepare()
+export async function compile(files: Files, scriptPath = '') {
+  const entry = 'index.html'
+
   const doc = new DOMParser().parseFromString(files[entry] ?? '<div id="root"></div>', 'text/html')
-  const entries: string[] = []
+  const entries: string[] = scriptPath ? [scriptPath] : []
   for (const element of doc.querySelectorAll('script[src], link[rel="stylesheet"]')) {
     const name = element.getAttribute('src') || element.getAttribute('href')
     if (name) entries.push(resolve(name, entry, files))
     element.remove()
   }
-  if (!Object.hasOwn(files, entry)) {
+  if (!scriptPath && !Object.hasOwn(files, entry)) {
     const start = ['src/main.tsx', 'src/main.jsx', 'main.js', 'index.js'].find((p) =>
       Object.hasOwn(files, p),
     )
     if (!start) throw Error('Add index.html or open a .py, .sql or JavaScript file to run it.')
     entries.push(start)
   }
+  const original = starter().files
+  if (!scriptPath && Object.keys(original).every((p) => files[p] === original[p])) {
+    const [js, css] = await Promise.all(
+      ['js', 'css'].map(async (ext) => {
+        const res = await fetch('/runtime/orbit.' + ext)
+        if (!res.ok) throw Error('Unavailable starter assets. Reload Forge.')
+        return res.text()
+      }),
+    )
+    return wrap(doc, css, js)
+  }
+  await prepare()
   let needsReact = false
+  const loaders: Record<string, esbuild.Loader> = {
+    js: 'jsx',
+    mjs: 'js',
+    ts: 'ts',
+    tsx: 'tsx',
+    jsx: 'jsx',
+    json: 'json',
+    css: 'css',
+    svg: 'dataurl',
+  }
   const output = await esbuild.build({
     stdin: {
       contents: entries.map((p) => 'import ' + JSON.stringify('/' + p)).join(';'),
@@ -108,19 +132,7 @@ export async function compile(files: Files, entry = 'index.html') {
           })
           build.onLoad({ filter: /.*/, namespace: 'project' }, (args) => ({
             contents: files[args.path],
-            loader:
-              (
-                {
-                  js: 'jsx',
-                  mjs: 'js',
-                  ts: 'ts',
-                  tsx: 'tsx',
-                  jsx: 'jsx',
-                  json: 'json',
-                  css: 'css',
-                  svg: 'dataurl',
-                } as const
-              )[ext(args.path) as 'js'] ?? 'text',
+            loader: loaders[ext(args.path)] ?? 'text',
           }))
         },
       },
@@ -128,6 +140,9 @@ export async function compile(files: Files, entry = 'index.html') {
   })
   const css = output.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? ''
   const script = output.outputFiles.find((f) => f.path.endsWith('.js'))!.text
+  return wrap(doc, css, (needsReact ? (await react()) + '\n' : '') + script)
+}
+function wrap(doc: Document, css: string, script: string) {
   const meta = doc.createElement('meta')
   meta.httpEquiv = 'Content-Security-Policy'
   meta.content = policy
@@ -137,7 +152,7 @@ export async function compile(files: Files, entry = 'index.html') {
   style.textContent = css.replace(/<\/style/gi, '<\\/style')
   doc.head.prepend(meta, first, style)
   const last = doc.createElement('script')
-  last.textContent = safe((needsReact ? (await react()) + '\n' : '') + script)
+  last.textContent = safe(script)
   doc.body.append(last)
   return '<!doctype html>' + doc.documentElement.outerHTML
 }

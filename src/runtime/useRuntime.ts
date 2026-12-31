@@ -56,6 +56,11 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
   }
   async function boot() {
     if (node || worker.current) return
+    if (!navigator.onLine) {
+      bottom('Terminal')
+      fail('Node.js requires a network connection.')
+      return
+    }
     const run = ++counter.current
     setBusy(true)
     setLive(false)
@@ -105,7 +110,7 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     if (manual) shell.print('$ forge dev', 34)
     try {
       const { compile } = await import('./compile')
-      const content = await compile(files)
+      const content = await compile(files, standalone.current)
       if (counter.current !== id) return
       render(content)
       server('')
@@ -122,8 +127,10 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       if (counter.current === id) setBusy(false)
     }
   }
+  const standalone = useRef('')
   const last = useRef<Files | null>(initial ? w.files : null)
-  function preview(files: Files = w.files) {
+  function preview(files: Files = w.files, script = '') {
+    standalone.current = script
     if (worker.current) stop()
     if (node) {
       shell.stop()
@@ -182,10 +189,9 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     issue('')
     setResults([])
     bottom('Terminal')
-    const sql = work.active.endsWith('.sql')
+    const sql = ext(work.active) === 'sql'
     shell.print('$ ' + (sql ? 'sqlite ' : 'python ') + work.active, 34)
     const instance = (worker.current = new Compute())
-    let lines = 0
     function end() {
       instance.terminate()
       worker.current = null
@@ -210,7 +216,7 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
         return
       }
       if (typeof data.text === 'string') {
-        if (lines++ < 2000) shell.print(data.text.slice(0, 8192))
+        shell.print(data.text.slice(0, 8192))
         return
       }
       if (sql && data.results) {
@@ -234,13 +240,7 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     }
     if (!work.files['index.html'] && ['js', 'ts', 'jsx', 'tsx'].includes(ext(work.active))) {
       bottom('Console')
-      return preview({
-        ...work.files,
-        'index.html':
-          '<div id="root"></div><script src="/' +
-          encodeURI(work.active).replaceAll('"', '%22') +
-          '"></script>',
-      })
+      return preview(work.files, work.active)
     }
     return preview(work.files)
   }

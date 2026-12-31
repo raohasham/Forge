@@ -50,6 +50,7 @@ export function validate(files: Files) {
   let size = 0
   for (const path of paths) {
     validatePath(path)
+    if (path === '.forge-db.sqlite') throw Error('This filename is reserved for the database.')
     const value = files[path]
     if (typeof value !== 'string' || value.includes('\0')) throw Error('Only text files are supported.')
     if (value.length > 1_000_000) throw Error(path + ' exceeds the 1 million character limit.')
@@ -80,6 +81,8 @@ export function project(
 export function changePath(w: Workspace, from: string, to: string) {
   if (!from && !to) throw Error('Enter a path.')
   if (to) validatePath(to)
+  if (from.endsWith('/') && to !== from && to.startsWith(from))
+    throw Error('Cannot move a folder inside itself.')
   if (from === to) return w
   const match = (p: string) => from && (p === from || (from.endsWith('/') && p.startsWith(from)))
   const dest = (p: string) => (match(p) ? (to ? to + p.slice(from.length) : '') : p)
@@ -114,9 +117,12 @@ export function unpack(data: Uint8Array, name: string) {
   let count = 0,
     total = 0
   if (data.length > 24e6) throw Error('Archive too large.')
+  const seen = new Set<string>()
   const contents = unzipSync(data, {
     filter: (f) => {
       validatePath(f.name)
+      if (seen.has(f.name)) throw Error('Duplicate archive entry.')
+      seen.add(f.name)
       if (++count > 501 || (total += f.originalSize) > 24e6) throw Error('Archive too large.')
       return true
     },
@@ -129,6 +135,6 @@ export function unpack(data: Uint8Array, name: string) {
       db = v
     } else files[p] = new TextDecoder('utf-8', { fatal: true }).decode(v)
   }
-  if (!Object.keys(files).length) throw Error('No source files found.')
+  if (!Object.keys(files).length && !db) throw Error('No source files found.')
   return { ...project(name, files), db }
 }

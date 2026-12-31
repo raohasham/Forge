@@ -11,13 +11,12 @@ import 'monaco-editor/esm/vs/basic-languages/sql/sql.contribution.js'
 import * as tsService from 'monaco-editor/esm/vs/language/typescript/monaco.contribution.js'
 import 'monaco-editor/esm/vs/language/json/monaco.contribution.js'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import TSWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import JSONWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
 import { ext, type Workspace } from '../model'
 
 globalThis.MonacoEnvironment = {
   getWorker(_, label) {
-    if (label === 'javascript' || label === 'typescript') return new TSWorker()
+    if (label === 'javascript' || label === 'typescript') return new Worker('/runtime/ts.worker.js')
     if (label === 'json') return new JSONWorker()
     return new EditorWorker()
   },
@@ -139,6 +138,7 @@ export default function Editor(props: {
   useLayoutEffect(() => {
     const e = editor.current!
     for (const model of m.editor.getModels()) {
+      if (model.uri.scheme !== 'file') continue
       const path = model.uri.path.slice(1)
       if (!Object.hasOwn(w.files, path)) {
         model.dispose()
@@ -169,4 +169,32 @@ export default function Editor(props: {
     }
   }, [jump])
   return <div ref={el} className="monaco-host" />
+}
+
+// Transient diff models use Monaco's in-memory scheme, separate from workspace files.
+export function Diff({ path, before, after }: { path: string; before: string; after: string }) {
+  const host = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const editor = m.editor.createDiffEditor(host.current!, {
+      readOnly: true,
+      theme: 'forge',
+      automaticLayout: true,
+      originalEditable: false,
+      renderSideBySide: window.innerWidth > 850,
+      occurrencesHighlight: 'off',
+      minimap: { enabled: false },
+      fontSize: 13,
+      scrollBeyondLastLine: false,
+    })
+    const language = languages[ext(path)]
+    const original = m.editor.createModel(before, language)
+    const modified = m.editor.createModel(after, language)
+    editor.setModel({ original, modified })
+    return () => {
+      editor.dispose()
+      original.dispose()
+      modified.dispose()
+    }
+  }, [path, before, after])
+  return <div className="diff" ref={host} />
 }

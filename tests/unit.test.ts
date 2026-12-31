@@ -41,3 +41,7 @@ it('rejects invalid archives', () => {
   expect(() => unpack(zipSync({ '../bad': strToU8('x') }), 'x')).toThrow()
   expect(() => unpack(zipSync({ x: new Uint8Array([255]) }), 'x')).toThrow()
 })
+it('reserves the database path and rejects recursive moves', () => {
+  expect(() => project('test', { '.forge-db.sqlite': 'hello' })).toThrow()
+  expect(() => changePath(project('test', { 'lib/test.js': 'hello' }), 'lib/', 'lib/sub/')).toThrow()
+})

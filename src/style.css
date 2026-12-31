@@ -858,3 +858,16 @@ pre {
     scrollbar-width: none;
   }
 }
+.change {
+  display: flex;
+  align-items: center;
+}
+.change .result {
+  min-width: 0;
+}
+dialog:has(.diff) {
+  width: min(1000px, 92vw);
+}
+.diff {
+  height: 60dvh;
+}

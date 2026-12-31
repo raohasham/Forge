@@ -72,7 +72,10 @@ test('saves, reads and restores actual Git commits', async ({ page: p }) => {
   await btn(p, 'Commit all to main').click()
   await expect(p.getByText('First version')).toBeVisible()
   await typeCode(p, 'export default () => <h1>Changed</h1>')
-  await expect(p.getByText('1 changes')).toBeVisible()
+  await expect(p.getByText('1 change')).toBeVisible()
+  await btn(p, 'Compare src/App.tsx').click()
+  await expect(p.locator('.diff .monaco-diff-editor')).toBeVisible()
+  await btn(p, 'Close dialog').click()
   await p.reload()
   await btn(p, 'Source control').click()
   await p.getByText('First version').click()
@@ -127,13 +130,11 @@ test('exports and imports a fresh copy without executing imported code on open',
   const download = p.waitForEvent('download')
   await btn(p, 'Export ZIP').click()
   const file = await download
-  await p
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'copy.zip',
-      mimeType: 'application/zip',
-      buffer: await (await import('node:fs/promises')).readFile(await file.path()),
-    })
+  await p.locator('input[type=file]').setInputFiles({
+    name: 'copy.zip',
+    mimeType: 'application/zip',
+    buffer: await (await import('node:fs/promises')).readFile(await file.path()),
+  })
   await expect(btn(p, 'copy')).toBeVisible()
   await expect(p.locator('.preview iframe')).toHaveCount(0)
   await btn(p, 'Run').click()

@@ -5,7 +5,7 @@ import type { loadPyodide } from 'pyodide'
 
 self.onmessage = async ({ data: w }: { data: Workspace }) => {
   try {
-    if (w.active.endsWith('.sql')) {
+    if (w.active.toLowerCase().endsWith('.sql')) {
       const SQL = await initSQL({ locateFile: () => sqlUrl })
       const db = new SQL.Database(w.db)
       const results = db.exec(w.files[w.active])
@@ -21,10 +21,15 @@ self.onmessage = async ({ data: w }: { data: Workspace }) => {
       const mod: { loadPyodide: typeof loadPyodide } = await import(
         /* @vite-ignore */ base + 'pyodide.mjs'
       )
+      let lines = 0
+      const write = (text: string) => {
+        if (lines++ < 2000) postMessage({ text: text.slice(0, 8192) })
+        else if (lines === 2001) postMessage({ text: 'Output truncated at 2,000 lines.' })
+      }
       const py = await mod.loadPyodide({
         indexURL: base,
-        stdout: (text) => postMessage({ text }),
-        stderr: (text) => postMessage({ text }),
+        stdout: write,
+        stderr: write,
       })
       py.FS.mkdir('/project')
       py.FS.chdir('/project')

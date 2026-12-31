@@ -151,6 +151,7 @@ export default function App({
   function show(p: Panel) {
     left(true)
     setPanel(p)
+    if (p === 'History') void perform(refresh)
   }
   function focusCode() {
     if (mobile) {
@@ -258,7 +259,7 @@ export default function App({
         ...projects.map(
           (p) =>
             [
-              p.name,
+              p.id === w.id ? w.name : p.name,
               p.id === w.id ? Check : Layers,
               () => (p.id === w.id ? undefined : switchTo(p)),
             ] as Action,
@@ -385,18 +386,40 @@ export default function App({
         [
           'Storage & runtime',
           HardDrive,
-          () =>
+          async () => {
+            const usage = await navigator.storage?.estimate()
+            const mb = (n = 0) => (n / 1048576).toFixed(1) + ' MB'
             ask({
               title: 'Storage & runtime',
               content: (
                 <p>
+                  {Object.keys(w.files).filter((p) => !p.endsWith('/')).length} files ·{' '}
+                  {mb(new Blob(Object.values(w.files)).size)} of text · {mb(w.db?.length)} SQLite
+                  <br />
+                  {usage && (
+                    <>
+                      Site storage · {mb(usage.usage)} of {mb(usage.quota)}
+                      <br />
+                    </>
+                  )}
+                  {rt.node
+                    ? 'Node.js shell running'
+                    : rt.busy
+                      ? 'Running'
+                      : rt.live
+                        ? 'Live preview enabled'
+                        : 'Idle'}{' '}
+                  · {crossOriginIsolated ? 'Cross-origin isolated' : 'Isolation unavailable'}
+                  <br />
+                  <br />
                   {ready ? 'Offline cache ready.' : 'Offline cache not ready.'} Files, Git history and
                   databases live in this browser. Clearing site data removes them. Export ZIP includes
                   text files and SQLite data. Run only trusted projects. Node.js requires a network
                   connection.
                 </p>
               ),
-            }),
+            })
+          },
         ],
       ],
     })
@@ -430,9 +453,7 @@ export default function App({
     expand(false)
     right(!preview)
   }
-  useEffect(() => {
-    if (panel === 'History') void perform(refresh)
-  }, [panel])
+
   useEffect(() => {
     document.title = w.name + ' — Forge'
     rt.shell.rename(w.name)
@@ -444,7 +465,13 @@ export default function App({
     activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [w.active])
   useEffect(() => {
-    const resize = () => setMobile(window.innerWidth < 850)
+    let last = window.innerWidth
+    const resize = () => {
+      const width = window.innerWidth
+      if (last >= 850 && width < 850) left(false)
+      setMobile(width < 850)
+      last = width
+    }
     const change = () => network(navigator.onLine)
     window.addEventListener('resize', resize)
     window.addEventListener('online', change)
@@ -501,6 +528,11 @@ export default function App({
     ([label]) => !modal.filter || label.toLowerCase().includes(text.toLowerCase()),
   )
   const sideWidth = mobile ? Math.min(275, innerWidth - 55) : Math.min(settings.side, innerWidth * 0.24)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => toast(''), 5500)
+    return () => clearTimeout(timer)
+  }, [notice])
   const failed = status.startsWith('Unsaved')
   const runMenu: Action[] = [
     ['Run current project', Play, () => rt.run()],
