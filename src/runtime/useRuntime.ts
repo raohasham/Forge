@@ -118,7 +118,7 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       log([])
       reload((x) => x + 1)
       if (manual) {
-        shell.print('✓  Compiled in ' + Math.round(performance.now() - t) + ' ms', 32)
+        shell.print('✓  Ready in ' + Math.round(performance.now() - t) + ' ms', 32)
         shell.print('➜  Preview:  forge://' + w.name + '/index.html', 36)
       }
     } catch (e) {

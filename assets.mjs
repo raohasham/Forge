@@ -56,10 +56,3 @@ await build({
     },
   ],
 })
-await build({
-  entryPoints: ['node_modules/monaco-editor/esm/vs/language/typescript/ts.worker.js'],
-  outfile: 'public/runtime/ts.worker.js',
-  bundle: true,
-  minify: true,
-  legalComments: 'inline',
-})

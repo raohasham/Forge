@@ -29,6 +29,14 @@ test.beforeEach(async ({ page: p }) => {
 test('runs the real preview, rebuilds after edits, catches syntax errors and recovers', async ({
   page: p,
 }) => {
+  const isolated = await preview(p).locator('body').evaluate(() => {
+    try {
+      return !window.parent.document
+    } catch (error) {
+      return error instanceof DOMException && error.name === 'SecurityError'
+    }
+  })
+  expect(isolated).toBe(true)
   await preview(p).getByLabel('Next planet').click()
   await expect(preview(p).locator('h1')).toHaveText('Uranus')
   await typeCode(p, 'export default function App(){return <h1>New preview</h1>}')
@@ -95,6 +103,8 @@ test('offline reload can compile the workspace and run Python without a server',
   await expect(p.getByText('Offline', { exact: true })).toBeVisible()
   await btn(p, 'Run').click()
   await expect(preview(p).locator('h1')).toHaveText('Saturn')
+  await typeCode(p, 'export default () => <h1>Rebuilt offline</h1>')
+  await expect(preview(p).locator('h1')).toHaveText('Rebuilt offline')
   await add(p, 'offline.py', 'print("offline ok")')
   await btn(p, 'Run').click()
   await expect(terminal(p)).toContainText('offline ok')

@@ -11,12 +11,13 @@ import 'monaco-editor/esm/vs/basic-languages/sql/sql.contribution.js'
 import * as tsService from 'monaco-editor/esm/vs/language/typescript/monaco.contribution.js'
 import 'monaco-editor/esm/vs/language/json/monaco.contribution.js'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
+import TSWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import JSONWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
 import { ext, type Workspace } from '../model'
 
 globalThis.MonacoEnvironment = {
   getWorker(_, label) {
-    if (label === 'javascript' || label === 'typescript') return new Worker('/runtime/ts.worker.js')
+    if (label === 'javascript' || label === 'typescript') return new TSWorker()
     if (label === 'json') return new JSONWorker()
     return new EditorWorker()
   },
@@ -186,7 +187,9 @@ export function Diff({ path, before, after }: { path: string; before: string; af
       fontSize: 13,
       scrollBeyondLastLine: false,
     })
-    const language = languages[ext(path)]
+    // Read-only comparisons have no file URI. Keep them out of TS/JS project diagnostics.
+    const syntax = languages[ext(path)]
+    const language = ['typescript', 'javascript'].includes(syntax) ? 'plaintext' : syntax
     const original = m.editor.createModel(before, language)
     const modified = m.editor.createModel(after, language)
     editor.setModel({ original, modified })
