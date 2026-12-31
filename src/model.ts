@@ -78,10 +78,13 @@ export function project(
     revision: 0,
   }
 }
-export function changePath(w: Workspace, from: string, to: string) {
-  if (!from && !to) throw Error('Enter a path.')
+export function changePath(w: Workspace, from: string, to: string | null) {
+  // Only the confirmed delete action supplies null. Empty rename input is invalid.
+  if (to === '' || (!from && to === null)) throw Error('Enter a path.')
   if (to) validatePath(to)
-  if (from.endsWith('/') && to !== from && to.startsWith(from))
+  if (from && to && from.endsWith('/') !== to.endsWith('/'))
+    throw Error('A rename must keep the same file or folder type.')
+  if (to && from.endsWith('/') && to !== from && to.startsWith(from))
     throw Error('Cannot move a folder inside itself.')
   if (from === to) return w
   const match = (p: string) => from && (p === from || (from.endsWith('/') && p.startsWith(from)))
@@ -97,10 +100,10 @@ export function changePath(w: Workspace, from: string, to: string) {
     const next = dest(path)
     if (next) files[next] = v
   }
-  if (!from) files[to] = ''
+  if (!from && to) files[to] = ''
   const tabs = w.tabs.map(dest).filter(Boolean)
   let active = dest(w.active) || tabs.at(-1) || ''
-  if (!from && !to.endsWith('/')) {
+  if (!from && to && !to.endsWith('/')) {
     active = to
     tabs.push(to)
   }
