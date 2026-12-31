@@ -1,0 +1,134 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+export type Files = Record<string, string>
+export type Workspace = {
+  id: string
+  name: string
+  files: Files
+  db?: Uint8Array
+  active: string
+  tabs: string[]
+  revision: number
+}
+export const leaf = (path: string) => path.split('/').at(-1)!
+export const folder = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+export const ext = (path: string) => leaf(path).split('.').pop()?.toLowerCase() ?? ''
+export const language = (path: string) =>
+  ({
+    ts: 'TypeScript',
+    tsx: 'TypeScript React',
+    js: 'JavaScript',
+    jsx: 'JavaScript React',
+    css: 'CSS',
+    md: 'Markdown',
+    json: 'JSON',
+    html: 'HTML',
+    py: 'Python',
+    sql: 'SQL',
+    svg: 'XML',
+  })[ext(path)] ?? 'Plain text'
+export function validatePath(path: string) {
+  const parts = path.replace(/\/$/, '').split('/')
+  if (
+    path.length > 240 ||
+    parts.length > 24 ||
+    parts.some(
+      (part) =>
+        !part.trim() ||
+        part !== part.trim() ||
+        /[\\:\x00-\x1f?#]/.test(part) ||
+        ['.', '..', '.git', 'node_modules', '__proto__', 'prototype', 'constructor'].includes(part) ||
+        part in Object.prototype,
+    )
+  ) {
+    throw Error('Use a relative path without reserved names, special characters or empty segments.')
+  }
+  return path
+}
+export function validate(files: Files) {
+  const paths = Object.keys(files)
+  if (paths.length > 500) throw Error('A workspace can contain up to 500 entries.')
+  let size = 0
+  for (const path of paths) {
+    validatePath(path)
+    const value = files[path]
+    if (typeof value !== 'string' || value.includes('\0')) throw Error('Only text files are supported.')
+    if (value.length > 1_000_000) throw Error(path + ' exceeds the 1 million character limit.')
+    size += value.length
+    if (size > 5_000_000) throw Error('Workspace exceeds 5 million characters.')
+    const parts = path.split('/')
+    for (let i = 1; i < parts.length; i++)
+      if (Object.hasOwn(files, parts.slice(0, i).join('/')))
+        throw Error('A file is in the way of this folder.')
+  }
+  return files
+}
+
+export function project(
+  name: string,
+  files: Files,
+  active = Object.keys(files).find((p) => !p.endsWith('/')) ?? '',
+): Workspace {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    files: validate(files),
+    active,
+    tabs: active ? [active] : [],
+    revision: 0,
+  }
+}
+export function changePath(w: Workspace, from: string, to: string) {
+  if (!from && !to) throw Error('Enter a path.')
+  if (to) validatePath(to)
+  if (from === to) return w
+  const match = (p: string) => from && (p === from || (from.endsWith('/') && p.startsWith(from)))
+  const dest = (p: string) => (match(p) ? (to ? to + p.slice(from.length) : '') : p)
+  if (
+    to &&
+    (Object.hasOwn(w.files, to) ||
+      Object.keys(w.files).some((p) => p.startsWith(to.replace(/\/$/, '') + '/')))
+  )
+    throw Error('This name is already in use.')
+  const files: Files = {}
+  for (const [path, v] of Object.entries(w.files)) {
+    const next = dest(path)
+    if (next) files[next] = v
+  }
+  if (!from) files[to] = ''
+  const tabs = w.tabs.map(dest).filter(Boolean)
+  let active = dest(w.active) || tabs.at(-1) || ''
+  if (!from && !to.endsWith('/')) {
+    active = to
+    tabs.push(to)
+  }
+  return { ...w, files: validate(files), tabs, active }
+}
+export function archive(w: Workspace) {
+  const entries: Record<string, Uint8Array> = {}
+  validate(w.files)
+  for (const [p, v] of Object.entries(w.files)) entries[p] = strToU8(v)
+  if (w.db) entries['.forge-db.sqlite'] = w.db
+  return zipSync(entries, { level: 3 })
+}
+export function unpack(data: Uint8Array, name: string) {
+  let count = 0,
+    total = 0
+  if (data.length > 24e6) throw Error('Archive too large.')
+  const contents = unzipSync(data, {
+    filter: (f) => {
+      validatePath(f.name)
+      if (++count > 501 || (total += f.originalSize) > 24e6) throw Error('Archive too large.')
+      return true
+    },
+  })
+  const files: Files = {}
+  let db: Uint8Array | undefined
+  for (const [p, v] of Object.entries(contents)) {
+    if (p === '.forge-db.sqlite') {
+      if (strFromU8(v.slice(0, 15)) !== 'SQLite format 3') throw Error('Invalid database.')
+      db = v
+    } else files[p] = new TextDecoder('utf-8', { fatal: true }).decode(v)
+  }
+  if (!Object.keys(files).length) throw Error('No source files found.')
+  return { ...project(name, files), db }
+}

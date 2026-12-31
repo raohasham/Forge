@@ -1,0 +1,43 @@
+import { it, expect } from 'vitest'
+import { zipSync, strToU8 } from 'fflate'
+import { archive, unpack, validatePath, project, changePath, validate } from '../src/model'
+it.each([
+  '../src',
+  'a/../b',
+  '/etc',
+  'x/.git/HEAD',
+  '__proto__',
+  'x//b',
+  'a\\b',
+  'x:y',
+  'constructor',
+  'node_modules/pkg',
+  'a?b',
+  'a#b',
+  '',
+])('rejects invalid path %s', (path) => expect(() => validatePath(path)).toThrow())
+it('updates open tabs and selection on folder moves and deletes', () => {
+  const w = project('x', { 'src/app.js': 'test', 'src2/a.ts': 'ok' })
+  const next = changePath(w, 'src/', 'lib/')
+  expect(next.active).toBe('lib/app.js')
+  expect(next.tabs).toEqual(['lib/app.js'])
+  expect(next.files).toEqual({ 'lib/app.js': 'test', 'src2/a.ts': 'ok' })
+  expect(changePath(next, 'lib/', '').active).toBe('')
+  expect(() => changePath(next, 'lib/', 'src2/')).toThrow()
+})
+it('rejects file-directory collisions and oversized files', () => {
+  expect(() => validate({ a: '', 'a/b': '' })).toThrow()
+  expect(() => validate({ a: 'a'.repeat(1000001) })).toThrow()
+})
+it('round trips UTF-8 files, empty files, directories and SQLite bytes', () => {
+  const w = project('example', { 'folder/': '', 'folder/empty': '', 'hello.txt': '🪐 café' })
+  w.db = strToU8('SQLite format 3\0db')
+  const loaded = unpack(archive(w), 'copy')
+  expect(loaded.files).toEqual(w.files)
+  expect(loaded.db).toEqual(w.db)
+  expect(loaded.id).not.toBe(w.id)
+})
+it('rejects invalid archives', () => {
+  expect(() => unpack(zipSync({ '../bad': strToU8('x') }), 'x')).toThrow()
+  expect(() => unpack(zipSync({ x: new Uint8Array([255]) }), 'x')).toThrow()
+})

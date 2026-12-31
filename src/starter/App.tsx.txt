@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { planets } from './planets'
+import Planet from './Planet'
+import './styles.css'
+
+export default function App() {
+  const [index, setIndex] = useState(5)
+  const [open, setOpen] = useState(false)
+  const planet = planets[index]
+
+  function navigate(step: number) {
+    const count = planets.length
+    setIndex((index + step + count) % count)
+  }
+
+  return (
+    <main className="orbit">
+      <header>
+        <span className="logo">Orbit</span>
+        <button onClick={() => setOpen(!open)}
+          aria-label="Planet menu">
+          {open ? '✕' : <i />}
+        </button>
+      </header>
+
+      {open && (
+        <aside>
+          {planets.map((item, i) => (
+            <button key={item.name} onClick={() => {
+              setIndex(i)
+              setOpen(false)
+            }}>
+              0{i + 1} &nbsp; {item.name}
+            </button>
+          ))}
+        </aside>
+      )}
+
+      <Planet name={planet.name} />
+      <article>
+        <small>Planet 0{index + 1}</small>
+        <h1>{planet.name}</h1>
+        <p>{planet.description}</p>
+      </article>
+
+      <nav>
+        <button onClick={() => navigate(-1)}
+          aria-label="Previous planet">←</button>
+        <div>
+          {planets.map((item, i) => (
+            <button key={item.name}
+              aria-label={item.name}
+              aria-current={i === index}
+              onClick={() => setIndex(i)} />
+          ))}
+        </div>
+        <button onClick={() => navigate(1)}
+          aria-label="Next planet">→</button>
+      </nav>
+    </main>
+  )
+}

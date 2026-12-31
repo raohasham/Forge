@@ -1,0 +1,10 @@
+export const planets = [
+  { name: 'Mercury', description: 'The smallest planet in our solar system and the closest to the Sun.' },
+  { name: 'Venus', description: 'A world of thick clouds and towering volcanoes, hotter than any other planet.' },
+  { name: 'Earth', description: 'Our ocean world, the only place in the universe known to harbor life.' },
+  { name: 'Mars', description: 'The red planet, home to immense canyons and the volcano Olympus Mons.' },
+  { name: 'Jupiter', description: 'The largest planet in our solar system, with a storm wider than Earth.' },
+  { name: 'Saturn', description: 'The sixth planet from the Sun and the second largest in our solar system.' },
+  { name: 'Uranus', description: 'An ice giant that spins on its side as it travels around the Sun.' },
+  { name: 'Neptune', description: 'The most distant planet in our solar system, swept by supersonic winds.' }
+]

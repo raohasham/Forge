@@ -1,0 +1,64 @@
+{
+  "name": "forge-browser",
+  "version": "0.1.0",
+  "description": "A local-first browser IDE",
+  "scripts": {
+    "test": "vitest run tests/unit.test.ts",
+    "dev": "node assets.mjs && vite",
+    "build": "node assets.mjs && tsc && vite build",
+    "preview": "vite preview",
+    "e2e": "playwright test",
+    "format": "prettier --write ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/raohasham/Forge.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/raohasham/Forge/issues"
+  },
+  "homepage": "https://github.com/raohasham/Forge#readme",
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "@isomorphic-git/lightning-fs": "^4.10.5",
+    "@webcontainer/api": "^1.6.4",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "buffer": "^6.0.3",
+    "esbuild-wasm": "^0.28.2",
+    "fflate": "^0.8.4",
+    "idb": "^8.0.4",
+    "isomorphic-git": "^1.47.3",
+    "lucide-react": "^1.98.0",
+    "monaco-editor": "^0.55.1",
+    "pyodide": "^0.29.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "esbuild": "^0.28.2",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "overrides": {
+    "dompurify": "3.5.2",
+    "workbox-build": {
+      "glob": "15.0.20"
+    }
+  }
+}

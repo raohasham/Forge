@@ -1,0 +1,93 @@
+import { useEffect, useRef } from 'react'
+
+// An imaginary gas giant, drawn with a simple orthographic ray tracer.
+function paint(canvas: HTMLCanvasElement) {
+  const g = canvas.getContext('2d')!
+  const { width, height } = canvas
+  const image = g.createImageData(width, height)
+  const { sin, cos, sqrt, pow, max, min, abs } = Math
+  let seed = 1638
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  const noise = Array.from({ length: 4096 }, rand)
+  function field(t: number) {
+    t += 1024
+    return noise[t & 4095] * (1 - t % 1) + noise[(t + 1) & 4095] * (t % 1)
+  }
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const u = (i - width / 2) / 280
+      const v = (j - height / 2) / 280
+      const x = u * .937 - v * .349
+      const y = v * .937 + u * .349
+      const r = sqrt(x*x + y*y)
+      const ring = sqrt(x*x + y*y*21)
+      const pixel = (j*width + i)*4
+      let R = 0, G = 0, B = 0, A = 0
+      if (r <= 1) {
+        const z = sqrt(1-r*r)
+        const lat = y*.976 - z*.218
+        const t = lat + .007*sin(13*x+lat*11) + .003*sin(30*x+lat*6)
+        const bands = .26*field(t*9) + .22*field(t*80) + .11*field(t*215)
+        const light = max(0, -.58*x - .67*y + .24*z)
+        const rim = pow(1-z, 3) * (.5+.5*light)
+        const shade = .055 + pow(light, .78)*(.68+bands)
+        const stripe = 24*cos(14*lat)+14*sin(37*t)+10*sin(70*t)
+        const grain = 8*(rand()-.5)
+        R = (143+stripe)*shade + 140*rim + grain + 6
+        G = (113+stripe)*shade + 136*rim + grain + 3
+        B = (246+stripe)*shade + 150*rim + grain + 18
+        // Warm reflected light on the night side.
+        R += max(0,x+y)*rim*84
+        B += max(0,x+y)*rim*25
+        A = 255
+      } else {
+        R=128; G=94; B=255
+        A=135*Math.exp((1-r)*9)*max(.1, .65-.4*(x+y))
+      }
+      if ((r>1 || y>0) && ring > 1.18 && ring < 2.08) {
+        const n = field(545*ring)
+        let opacity = (.19+.47*n+.24*field(87*ring))
+        if (ring<1.36) opacity *= .28
+        if (ring>1.88) opacity *= .47
+        if (ring>1.78 && ring<1.825 || ring>1.99) opacity *= .1
+        if (ring>2.045 && ring<2.06) opacity = .5
+        const light = .68+.41*field(ring*39)+.22*n-.12*x
+        const alpha = opacity+(1-opacity)*A/255
+        const f = min(1, opacity/alpha)
+        R += (light*206-R)*f
+        G += (light*183-G)*f
+        B += (light*255-B)*f
+        A = 255*alpha
+      }
+      image.data.set([R,G,B,A],pixel)
+    }
+  }
+  g.putImageData(image,0,0)
+}
+
+const hues: Record<string, number> = {
+  Mercury: 115, Venus: 143, Earth: -45, Mars: 106,
+  Jupiter: 135, Saturn: 0, Uranus: -80, Neptune: -27
+}
+
+export default function Planet({ name }: { name: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    paint(ref.current!)
+    const stars = document.querySelector('.stars')!
+    for (let i = 0; i < 300; i++) {
+      const star = document.createElement('b')
+      star.style.cssText = 'left:' + Math.random()*100 + '%;top:' +
+        Math.random()*100 + '%;opacity:' + Math.random()*.85
+      stars.appendChild(star)
+    }
+    return () => stars.replaceChildren()
+  }, [])
+  return (
+    <section>
+      <div className="stars" />
+      <canvas ref={ref} width={1200} height={720}
+        style={{filter: 'hue-rotate(' + hues[name] + 'deg)'}} />
+    </section>
+  )
+}
