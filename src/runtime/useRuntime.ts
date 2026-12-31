@@ -106,7 +106,8 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
   async function build(files: Files, manual = false) {
     const id = ++counter.current
     const t = performance.now()
-    setBusy(true)
+    // A background rebuild must never turn a pending Run click into Stop.
+    setBusy(manual)
     if (manual) shell.print('$ forge dev', 34)
     try {
       const { compile } = await import('./compile')
@@ -143,7 +144,18 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
   }
   useEffect(() => {
     if (!live || last.current === w.files) return
+    const previous = last.current ?? {}
+    const paths = new Set([...Object.keys(previous), ...Object.keys(w.files)])
+    if (
+      ![...paths].some((path) => previous[path] !== w.files[path] && !['py', 'sql'].includes(ext(path)))
+    ) {
+      last.current = w.files
+      return
+    }
+    const scheduledAt = counter.current
     const timer = setTimeout(() => {
+      // Ignore a stale timer when another runtime has since taken control.
+      if (counter.current !== scheduledAt || last.current === w.files) return
       last.current = w.files
       void build(w.files)
     }, 400)

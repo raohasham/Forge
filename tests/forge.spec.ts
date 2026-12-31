@@ -29,13 +29,15 @@ test.beforeEach(async ({ page: p }) => {
 test('runs the real preview, rebuilds after edits, catches syntax errors and recovers', async ({
   page: p,
 }) => {
-  const isolated = await preview(p).locator('body').evaluate(() => {
-    try {
-      return !window.parent.document
-    } catch (error) {
-      return error instanceof DOMException && error.name === 'SecurityError'
-    }
-  })
+  const isolated = await preview(p)
+    .locator('body')
+    .evaluate(() => {
+      try {
+        return !window.parent.document
+      } catch (error) {
+        return error instanceof DOMException && error.name === 'SecurityError'
+      }
+    })
   expect(isolated).toBe(true)
   await preview(p).getByLabel('Next planet').click()
   await expect(preview(p).locator('h1')).toHaveText('Uranus')
