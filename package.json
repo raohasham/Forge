@@ -8,6 +8,7 @@
     "build": "node assets.mjs && tsc && vite build",
     "preview": "vite preview",
     "e2e": "playwright test",
+    "verify": "npm audit --audit-level=high && prettier --check . && npm test && npm run build && npm run e2e",
     "format": "prettier --write ."
   },
   "repository": {

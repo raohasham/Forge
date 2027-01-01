@@ -2,3 +2,6 @@ public
 dist
 src/starter
 package-lock.json
+playwright-report
+test-results
+coverage
