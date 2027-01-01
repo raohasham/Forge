@@ -21,6 +21,7 @@ export default defineConfig({
       },
     }),
   ],
+  optimizeDeps: { include: ['sql.js'] },
   server: { headers },
   preview: { headers },
   worker: { format: 'es' },

@@ -117,9 +117,10 @@ export default function Editor(props: {
       ariaLabel: 'Code editor',
     })
     editor.current = instance
+    // Monaco omits a leading BOM by default. Preserve it in both directions.
     instance.onDidChangeModelContent(() => {
       const model = instance.getModel()
-      if (model) latest.current.change(model.uri.path.slice(1), model.getValue())
+      if (model) latest.current.change(model.uri.path.slice(1), model.getValue(undefined, true))
     })
     instance.onDidChangeCursorPosition(({ position: p }) =>
       latest.current.position('Ln ' + p.lineNumber + ', Col ' + p.column),
@@ -143,8 +144,8 @@ export default function Editor(props: {
       const path = model.uri.path.slice(1)
       if (!Object.hasOwn(w.files, path)) {
         model.dispose()
-        states.current.delete(path)
-      } else if (model.getValue() !== w.files[path]) model.setValue(w.files[path])
+        states.current.delete(model.uri.path)
+      } else if (model.getValue(undefined, true) !== w.files[path]) model.setValue(w.files[path])
     }
     if (!w.active) {
       e.setModel(null)

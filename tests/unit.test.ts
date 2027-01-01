@@ -64,3 +64,7 @@ it('keeps a rename separate from deletion even with a missing destination', () =
   expect(changePath(w, 'src/app.ts', 'new.ts').files).toEqual({ 'new.ts': 'original' })
   expect(changePath(w, 'src/app.ts', null).files).toEqual({})
 })
+it('rejects hidden data in folder entries and collisions with the SQLite backup', () => {
+  expect(() => validate({ 'folder/': 'hidden' })).toThrow()
+  expect(() => validate({ '.forge-db.sqlite/data': '' })).toThrow()
+})

@@ -48,17 +48,8 @@ import {
   PanelTop,
   CheckCheck,
 } from 'lucide-react'
-import {
-  leaf,
-  folder,
-  language,
-  archive,
-  unpack,
-  changePath,
-  validate,
-  type Files,
-  type Workspace,
-} from './model'
+import { leaf, folder, language, changePath, validate, type Files, type Workspace } from './model'
+import { backup } from './runtime/backup'
 import { capture, save, snapshots, getProject, type Snapshot } from './store'
 import { starter, templates } from './templates'
 import { useWorkspace } from './workspace'
@@ -185,7 +176,9 @@ export default function App({
       input: from.replace(/\/$/, '') || prefix,
       submit: from ? 'Rename' : 'Create',
       accept: (s) => {
-        const next = changePath(current.current, from, s.trim().replace(/\/$/, '') + (dir ? '/' : ''))
+        const name = s.trim()
+        if (!dir && name.endsWith('/')) throw Error('Enter a path ending in a file name.')
+        const next = changePath(current.current, from, dir ? name.replace(/\/$/, '') + '/' : name)
         update(next)
         show('Explorer')
         focusCode()
@@ -244,11 +237,11 @@ export default function App({
   }
   const kindRef = useRef(kind)
   kindRef.current = kind
-  function download() {
+  async function download() {
     const link = document.createElement('a')
-    const blob = new Blob([Uint8Array.from(archive(w))], { type: 'application/zip' })
+    const blob = await backup(current.current)
     link.href = URL.createObjectURL(blob)
-    link.download = w.name + '.zip'
+    link.download = current.current.name + '.zip'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 5000)
   }
@@ -987,11 +980,8 @@ export default function App({
           e.target.value = ''
           if (f)
             void perform(async () => {
-              if (f.size > 24e6) throw Error('Archive too large.')
-              await switchTo(
-                unpack(new Uint8Array(await f.arrayBuffer()), f.name.slice(0, -4) || 'import'),
-                true,
-              )
+              const imported = await backup(f)
+              await switchTo(imported, true)
             })
         }}
       />

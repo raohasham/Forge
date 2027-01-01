@@ -1,3 +1,5 @@
+import { strToU8, zipSync, unzipSync } from 'fflate'
+import { readFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
 const btn = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 const preview = (p: Page) => p.frameLocator('iframe[title="Project preview"]')
@@ -145,7 +147,7 @@ test('exports and imports a fresh copy without executing imported code on open',
   await p.locator('input[type=file]').setInputFiles({
     name: 'copy.zip',
     mimeType: 'application/zip',
-    buffer: await (await import('node:fs/promises')).readFile(await file.path()),
+    buffer: await readFile(await file.path()),
   })
   await expect(btn(p, 'copy')).toBeVisible()
   await expect(p.locator('.preview iframe')).toHaveCount(0)
@@ -194,4 +196,56 @@ test('a slash cannot delete a file from the rename dialog', async ({ page: p }) 
   await p.reload()
   await btn(p, 'Run').click()
   await expect(preview(p).locator('h1')).toHaveText('Saturn')
+})
+
+test('a source BOM survives importing, editing, Git restore and ZIP export', async ({ page: p }) => {
+  const path = 'hello.txt'
+  await p.locator('input[type=file]').setInputFiles({
+    name: 'source.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zipSync({ [path]: strToU8('\uFEFFHello') })),
+  })
+  await expect(btn(p, 'source')).toBeVisible()
+  await typeCode(p, 'Changed')
+  await btn(p, 'Source control').click()
+  await p.getByLabel('Commit message').fill('BOM checkpoint')
+  await btn(p, 'Commit all to main').click()
+  await expect(p.getByText('BOM checkpoint')).toBeVisible()
+  await typeCode(p, 'Overwritten')
+  await p.getByText('BOM checkpoint').click()
+  await btn(p, 'Restore').click()
+  await expect(p.locator('.row.selected')).toContainText(path)
+  await btn(p, 'source').click()
+  const download = p.waitForEvent('download')
+  await btn(p, 'Export ZIP').click()
+  const files = unzipSync(await readFile(await (await download).path()))
+  expect(Array.from(files[path])).toEqual(Array.from(strToU8('\uFEFFChanged')))
+})
+test('rejects a damaged database and round trips a real SQLite backup', async ({ page: p }) => {
+  const upload = (name: string, bytes: Uint8Array) =>
+    p.locator('input[type=file]').setInputFiles({
+      name,
+      mimeType: 'application/zip',
+      buffer: Buffer.from(bytes),
+    })
+  await upload('bad.zip', zipSync({ '.forge-db.sqlite': strToU8('SQLite format 3\0damaged') }))
+  await expect(p.locator('.toast')).toContainText('Invalid database')
+  await expect(btn(p, 'orbit')).toBeVisible()
+  await add(
+    p,
+    'query.sql',
+    'CREATE TABLE sample(i); INSERT INTO sample VALUES (589); SELECT * FROM sample',
+  )
+  await btn(p, 'Run').click()
+  await expect(p.getByRole('cell')).toHaveText('589')
+  await typeCode(p, 'SELECT * FROM sample')
+  await btn(p, 'orbit').click()
+  const download = p.waitForEvent('download')
+  await btn(p, 'Export ZIP').click()
+  const archive = await readFile(await (await download).path())
+  await upload('restored.zip', archive)
+  await expect(btn(p, 'restored')).toBeVisible()
+  await p.locator('.row button[title="query.sql"]').click()
+  await btn(p, 'Run').click()
+  await expect(p.getByRole('cell')).toHaveText('589')
 })

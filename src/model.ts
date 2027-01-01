@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+export const MAX_ARCHIVE_BYTES = 24_000_000
 export const MAX_DATABASE_BYTES = 8_000_000
 
 // Keep a leading UTF-8 byte order mark in source text when reading saved files.
@@ -56,9 +57,11 @@ export function validate(files: Files) {
   let size = 0
   for (const path of paths) {
     validatePath(path)
-    if (path === '.forge-db.sqlite') throw Error('This filename is reserved for the database.')
+    if (path.split('/')[0] === '.forge-db.sqlite')
+      throw Error('This filename is reserved for the database.')
     const value = files[path]
     if (typeof value !== 'string' || value.includes('\0')) throw Error('Only text files are supported.')
+    if (path.endsWith('/') && value.length) throw Error('Folders cannot contain file data.')
     if (value.length > 1_000_000) throw Error(path + ' exceeds the 1 million character limit.')
     size += value.length
     if (size > 5_000_000) throw Error('Workspace exceeds 5 million characters.')
@@ -119,13 +122,14 @@ export function archive(w: Workspace) {
   const entries: Record<string, Uint8Array> = {}
   validate(w.files)
   for (const [p, v] of Object.entries(w.files)) entries[p] = strToU8(v)
+  if (!Object.keys(entries).length && !w.db) throw Error('No files to export.')
   if (w.db) entries['.forge-db.sqlite'] = w.db
   return zipSync(entries, { level: 3 })
 }
 export function unpack(data: Uint8Array, name: string) {
   let count = 0,
     total = 0
-  if (data.length > 24e6) throw Error('Archive too large.')
+  if (data.length > MAX_ARCHIVE_BYTES) throw Error('Archive too large.')
   const seen = new Set<string>()
   const contents = unzipSync(data, {
     filter: (f) => {
@@ -134,7 +138,8 @@ export function unpack(data: Uint8Array, name: string) {
         throw Error('Database exceeds 8 MB.')
       if (seen.has(f.name)) throw Error('Duplicate archive entry.')
       seen.add(f.name)
-      if (++count > 501 || (total += f.originalSize) > 24e6) throw Error('Archive too large.')
+      if (++count > 501 || (total += f.originalSize) > MAX_ARCHIVE_BYTES)
+        throw Error('Archive too large.')
       return true
     },
   })
@@ -142,6 +147,7 @@ export function unpack(data: Uint8Array, name: string) {
   let db: Uint8Array | undefined
   for (const [p, v] of Object.entries(contents)) {
     if (p === '.forge-db.sqlite') {
+      if (v.byteLength > MAX_DATABASE_BYTES) throw Error('Database exceeds 8 MB.')
       if (strFromU8(v.slice(0, 16)) !== 'SQLite format 3\0') throw Error('Invalid database.')
       db = v
     } else files[p] = decodeText(v)
