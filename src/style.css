@@ -191,7 +191,34 @@ kbd {
 .primary:hover {
   background: #558eff;
 }
+.recovery {
+  background: #312718;
+  color: #ffd591;
+  border-bottom: 1px solid #64491f;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.recovery svg {
+  flex: none;
+}
+.recovery span {
+  overflow-wrap: anywhere;
+  max-height: 14vh;
+  overflow: auto;
+}
+.recovery button {
+  margin-left: auto;
+  border: 1px solid #846434;
+  padding: 4px 9px;
+  border-radius: 5px;
+}
 .work {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
@@ -294,6 +321,7 @@ details:not([open]) summary svg {
 .row:hover,
 .result:hover,
 .action:hover,
+.action[aria-current='true'],
 summary:hover {
   background: var(--hover);
 }
@@ -637,6 +665,18 @@ dialog .bar {
 dialog h2 {
   font-size: 14px;
   font-weight: 580;
+  overflow-wrap: anywhere;
+}
+dialog p {
+  overflow-wrap: anywhere;
+}
+dialog:has(.action[aria-current]) input {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.action[aria-current] {
+  scroll-margin-top: 44px;
 }
 form,
 .inset {
@@ -742,14 +782,14 @@ p {
   .side {
     position: absolute;
     left: 44px;
-    top: 55px;
-    bottom: 27px;
+    top: 0;
+    bottom: 0;
     z-index: 8;
     box-shadow: 10px 0 40px #0004;
   }
   .scrim {
     position: absolute;
-    inset: 55px 0 27px 44px;
+    inset: 0 0 0 44px;
     z-index: 7;
     background: #0005;
   }

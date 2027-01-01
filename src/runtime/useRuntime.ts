@@ -22,7 +22,6 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
   const [problem, issue] = useState('')
   const [logs, log] = useState<string[]>([])
   const [results, setResults] = useState<QueryExecResult[]>([])
-  const [schema, setSchema] = useState<string[][]>([])
   const [html, render] = useState('')
   const [url, server] = useState('')
   const port = useRef(0)
@@ -53,6 +52,8 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     server('')
     render('')
     setNode(false)
+    setResults([])
+    if (tab === 'Results') select('Terminal')
   }
   async function boot() {
     if (node || worker.current) return
@@ -195,14 +196,19 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       window.removeEventListener('message', receive)
     }
   }, [])
-  function compute(work: Workspace) {
-    stop()
+  function compute(work: Workspace, table?: string) {
+    if (table === undefined) stop()
+    else setResults([])
     setBusy(true)
     issue('')
-    setResults([])
     bottom('Terminal')
-    const sql = ext(work.active) === 'sql'
-    shell.print('$ ' + (sql ? 'sqlite ' : 'python ') + work.active, 34)
+    const sql = table !== undefined || ext(work.active) === 'sql'
+    shell.print(
+      table !== undefined
+        ? 'Reading SQLite table ' + table
+        : '$ ' + (sql ? 'sqlite ' : 'python ') + work.active,
+      34,
+    )
     const instance = (worker.current = new Compute())
     function end() {
       instance.terminate()
@@ -217,6 +223,7 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       }
     }, 30000)
     instance.onerror = (e) => {
+      if (worker.current !== instance) return
       end()
       fail(e.message)
     }
@@ -232,15 +239,14 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
         return
       }
       if (sql && data.results) {
-        setSchema(data.schema)
         setResults(data.results)
         bottom('Results')
-        update({ ...current.current, db: data.db })
+        if (table === undefined) update({ ...current.current, db: data.db })
       }
       end()
       shell.print('✓  Finished', 32)
     }
-    instance.postMessage(work)
+    instance.postMessage(table === undefined ? work : { inspect: 'rows', db: work.db, table })
   }
   function run(work = w) {
     if (worker.current) return
@@ -310,7 +316,9 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     problem,
     logs,
     results,
-    schema,
+    browse: (table: string) => {
+      if (!worker.current && !busy && !node && w.db) compute(w, table)
+    },
     html,
     url,
     busy,

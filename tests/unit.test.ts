@@ -68,3 +68,24 @@ it('rejects hidden data in folder entries and collisions with the SQLite backup'
   expect(() => validate({ 'folder/': 'hidden' })).toThrow()
   expect(() => validate({ '.forge-db.sqlite/data': '' })).toThrow()
 })
+
+it('keeps path operations available on a draft while blocking invalid ZIP exports', () => {
+  const w = project('notes', { 'a.txt': 'a'.repeat(1_000_000) })
+  expect(unpack(archive(w), 'copy').files).toEqual(w.files)
+  w.files['a.txt'] += 'b'
+  const next = changePath(changePath(w, '', 'other.txt'), 'a.txt', 'old/a.txt')
+  expect(next.files['old/a.txt']).toBe(w.files['a.txt'])
+  expect(next.files['other.txt']).toBe('')
+  expect(() => changePath(next, '', 'old/a.txt/b')).toThrow()
+  expect(() => archive(next)).toThrow(/1 million/)
+  expect(() => unpack(zipSync({ a: strToU8(w.files['a.txt']) }), 'invalid')).toThrow(/1 million/)
+  expect(() => archive(changePath(next, 'old/', null))).not.toThrow()
+})
+
+it('enforces the aggregate limit and text-only rule independently', () => {
+  const text = 'a'.repeat(1_000_000)
+  const files = { a: text, b: text, c: text, d: text, e: text, f: '' }
+  expect(validate(files)).toBe(files)
+  expect(() => validate({ ...files, f: '1' })).toThrow(/5 million/)
+  expect(() => validate({ a: 'x\0y' })).toThrow(/null character/)
+})

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Atom,
   File,
@@ -82,6 +82,9 @@ export function Tree({
   menu: (p: string) => void
 }) {
   const [closed, set] = useState<string[]>([])
+  useEffect(() => {
+    set((paths) => paths.filter((dir) => !w.active.startsWith(dir)))
+  }, [w.active])
   function branch(prefix: string, depth: number): ReactNode {
     const paths = Object.keys(w.files).filter((p) => p.startsWith(prefix) && p !== prefix)
     const children = [
@@ -143,7 +146,7 @@ export function Dialog({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!
     d.showModal()
     d.querySelector('input')?.focus()

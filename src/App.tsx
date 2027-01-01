@@ -48,12 +48,22 @@ import {
   PanelTop,
   CheckCheck,
 } from 'lucide-react'
-import { leaf, folder, language, changePath, validate, type Files, type Workspace } from './model'
+import {
+  leaf,
+  folder,
+  language,
+  changePath,
+  validateLayout,
+  contentProblem,
+  type Files,
+  type Workspace,
+} from './model'
 import { backup } from './runtime/backup'
 import { capture, save, snapshots, getProject, type Snapshot } from './store'
 import { starter, templates } from './templates'
 import { useWorkspace } from './workspace'
 import { useRuntime, type Tab } from './runtime/useRuntime'
+import { useSchema } from './runtime/useSchema'
 import { FileIcon, Dialog, Tool, Tree, Grip, Select, type Icon } from './ui/common'
 
 const Editor = lazy(() => import('./ui/Editor'))
@@ -90,11 +100,12 @@ export default function App({
   projects: Pick<Workspace, 'name' | 'id'>[]
   initial: boolean
 }) {
-  const { w, current, update, status, flush } = useWorkspace(initial)
+  const { w, current, update, status, flush, problem } = useWorkspace(initial)
   const [panel, setPanel] = useState<Panel>('Explorer')
   const [settings, configure] = useState(prefs)
   const [mobile, setMobile] = useState(window.innerWidth < 850)
   const [side, left] = useState(window.innerWidth >= 1030)
+  const catalog = useSchema(side && panel === 'Database' ? w.db : undefined)
   const [bottom, down] = useState(true)
   const [preview, right] = useState(first && window.innerWidth >= 850)
   const [expanded, expand] = useState(false)
@@ -103,14 +114,17 @@ export default function App({
   const [history, list] = useState<Snapshot[]>([])
   const [modal, dialog] = useState<Modal | null>(null)
   const [text, input] = useState('')
+  const [choice, choose] = useState(0)
   const [kind, template] = useState<string>(templates[0])
   const [notice, toast] = useState('')
   const [position, positionSet] = useState('Ln 1, Col 1')
-  const [jump, go] = useState<{ path: string; line: number }>()
+  const [jump, go] = useState<{ path: string; line?: number }>()
   const [online, network] = useState(navigator.onLine)
   const [ready, cached] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const searchBox = useRef<HTMLInputElement>(null)
   const activeTab = useRef<HTMLDivElement>(null)
+  const currentChoice = useRef<HTMLButtonElement>(null)
   const error = (e: unknown) => toast(e instanceof Error ? e.message : String(e))
   const rt = useRuntime({
     current,
@@ -126,6 +140,7 @@ export default function App({
   })
   const width = mobile ? '100%' : settings.preview + '%'
   function ask(m: Modal) {
+    choose(0)
     input(m.input ?? '')
     dialog(m)
   }
@@ -142,6 +157,10 @@ export default function App({
   function show(p: Panel) {
     left(true)
     setPanel(p)
+    if (p === 'Search') {
+      searchBox.current?.focus()
+      searchBox.current?.select()
+    }
     if (p === 'History') void perform(refresh)
   }
   function focusCode() {
@@ -158,7 +177,7 @@ export default function App({
       active: path,
       tabs: project.tabs.includes(path) ? project.tabs : [...project.tabs, path],
     })
-    if (line) go({ path, line })
+    go({ path, line })
     focusCode()
   }
   function close(path: string) {
@@ -181,7 +200,10 @@ export default function App({
         const next = changePath(current.current, from, dir ? name.replace(/\/$/, '') + '/' : name)
         update(next)
         show('Explorer')
-        focusCode()
+        if (next.active && (!dir || from)) {
+          go({ path: next.active })
+          focusCode()
+        }
       },
     })
   }
@@ -212,6 +234,12 @@ export default function App({
       )
     ask({ title: path, actions })
   }
+  function newQuery() {
+    const roots = new Set(Object.keys(w.files).map((path) => path.split('/')[0]))
+    let name = 'query.sql'
+    for (let n = 2; roots.has(name); n++) name = 'query-' + n + '.sql'
+    file(false, '', name)
+  }
   async function switchTo(next: Workspace | Pick<Workspace, 'id' | 'name'>, fresh = false) {
     await flush()
     if (fresh && 'files' in next) await save(next)
@@ -237,13 +265,61 @@ export default function App({
   }
   const kindRef = useRef(kind)
   kindRef.current = kind
-  async function download() {
+  function downloadBlob(blob: Blob, filename: string) {
     const link = document.createElement('a')
-    const blob = await backup(current.current)
     link.href = URL.createObjectURL(blob)
-    link.download = current.current.name + '.zip'
+    link.download = filename
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+  }
+  async function download() {
+    // A stale tab may have changes that only exist in memory.
+    const work = current.current
+    const issue = contentProblem(work.files)
+    if (!issue) return downloadBlob(await backup(work), work.name + '.zip')
+    const actions: Action[] = []
+    if (issue.path) {
+      const path = issue.path
+      actions.push(
+        ['Open affected file', FileCode2, () => open(path)],
+        [
+          'Download affected file',
+          Download,
+          () =>
+            downloadBlob(new Blob([work.files[path]], { type: 'text/plain;charset=utf-8' }), leaf(path)),
+        ],
+      )
+    }
+    actions.push([
+      'Download all files as JSON',
+      Download,
+      () =>
+        downloadBlob(
+          new Blob([JSON.stringify(work.files)], { type: 'application/json' }),
+          work.name + '-files.json',
+        ),
+    ])
+    const db = work.db
+    if (db)
+      actions.push([
+        'Download SQLite database',
+        Download,
+        () =>
+          downloadBlob(
+            new Blob([Uint8Array.from(db)], { type: 'application/vnd.sqlite3' }),
+            work.name + '.sqlite',
+          ),
+      ])
+    ask({
+      title: 'Recover draft',
+      content: (
+        <p>
+          {issue.message} ZIP export will resume once your files meet the limits. The JSON file contains
+          the full text of each file by path.{db && ' Save SQLite data separately.'}
+        </p>
+      ),
+      actions,
+    })
   }
   function workspace() {
     ask({
@@ -301,7 +377,7 @@ export default function App({
       ),
       submit: 'Restore',
       accept: async () => {
-        validate(files)
+        validateLayout(files)
         await capture(w, 'Before restore')
         rt.stop()
         const active = snap?.active ?? Object.keys(files).find((p) => !p.endsWith('/')) ?? ''
@@ -520,6 +596,9 @@ export default function App({
   const matches = modal?.actions?.filter(
     ([label]) => !modal.filter || label.toLowerCase().includes(text.toLowerCase()),
   )
+  useEffect(() => {
+    currentChoice.current?.scrollIntoView({ block: 'nearest' })
+  }, [choice, text])
   const sideWidth = mobile ? Math.min(275, innerWidth - 55) : Math.min(settings.side, innerWidth * 0.24)
   useEffect(() => {
     if (!notice) return
@@ -580,6 +659,15 @@ export default function App({
           />
         </div>
       </header>
+      {problem && (
+        <div className="recovery" role="alert">
+          <TriangleAlert size={16} />
+          <span>
+            <strong>ZIP export paused.</strong> {problem.message}
+          </span>
+          <button onClick={() => void perform(download)}>Recover draft</button>
+        </div>
+      )}
       <div className={'work ' + (expanded ? 'fullscreen' : '')}>
         <nav className="rail">
           {Object.entries(panels).map(([p, I]) => (
@@ -624,6 +712,7 @@ export default function App({
               {panel === 'Search' && (
                 <div className="inset">
                   <input
+                    ref={searchBox}
                     autoFocus
                     placeholder="Find in files"
                     value={query}
@@ -661,31 +750,34 @@ export default function App({
               )}
               {panel === 'Database' && (
                 <div className="inset">
-                  <button className="primary full" onClick={() => file(false, '', 'query.sql')}>
+                  <button className="primary full" onClick={newQuery}>
                     New SQL file
                   </button>
                   <h4>Workspace SQLite</h4>
                   <p>
-                    {w.db?.length ?? 0} bytes stored locally. Run a .sql file to update the schema and
-                    view results.
+                    {w.db
+                      ? w.db.length.toLocaleString() + ' bytes stored locally.'
+                      : 'Run a .sql file to create your database.'}
                   </p>
-                  {rt.schema.map(([name, type]) => (
+                  {w.db && !catalog && <p>Reading schema…</p>}
+                  {catalog && !catalog.schema.length && (
+                    <p>{catalog.error ?? 'No tables or views yet.'}</p>
+                  )}
+                  {catalog?.schema.map(([name, type]) => (
                     <button
                       key={name}
                       className="result"
-                      onClick={() =>
-                        rt.run({
-                          ...w,
-                          active: 'view.sql',
-                          files: {
-                            ...w.files,
-                            'view.sql': 'SELECT * FROM "' + name.replaceAll('"', '""') + '" LIMIT 100',
-                          },
-                        })
-                      }
+                      disabled={rt.busy || rt.node}
+                      title={'Show up to 100 rows from ' + name}
+                      onClick={() => {
+                        if (mobile) left(false)
+                        rt.browse(name)
+                      }}
                     >
                       <Table2 size={16} />
-                      {name} · {type}
+                      <span>
+                        {name} · {type}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -991,7 +1083,7 @@ export default function App({
             onSubmit={(e) => {
               e.preventDefault()
               if (modal.accept && modal.input !== undefined && !text.trim()) return
-              const action = matches?.[0]
+              const action = matches?.[choice]
               if (!modal.accept && !action) return
               hide()
               void perform(() => (modal.accept ? modal.accept(text.trim()) : action![2]()))
@@ -1002,9 +1094,20 @@ export default function App({
               <input
                 autoFocus
                 aria-label={modal.title}
+                aria-activedescendant={modal.filter && matches?.length ? 'choice-' + choice : undefined}
                 placeholder="Type to search…"
                 value={text}
-                onChange={(e) => input(e.target.value)}
+                onChange={(e) => {
+                  choose(0)
+                  input(e.target.value)
+                }}
+                onKeyDown={(e) => {
+                  if (!modal.filter || !matches?.length || e.nativeEvent.isComposing) return
+                  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+                  e.preventDefault()
+                  const d = e.key === 'ArrowDown' ? 1 : -1
+                  choose((n) => (n + d + matches.length) % matches.length)
+                }}
                 maxLength={180}
               />
             )}
@@ -1014,6 +1117,9 @@ export default function App({
               <button
                 type="button"
                 className="action"
+                ref={modal.filter && i === choice ? currentChoice : null}
+                id={'choice-' + i}
+                aria-current={modal.filter && i === choice ? 'true' : undefined}
                 key={i}
                 onClick={() => {
                   hide()

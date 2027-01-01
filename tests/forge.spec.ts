@@ -249,3 +249,236 @@ test('rejects a damaged database and round trips a real SQLite backup', async ({
   await btn(p, 'Run').click()
   await expect(p.getByRole('cell')).toHaveText('589')
 })
+
+test('typing follows file creation, Quick Open, rename and repeated search', async ({ page: p }) => {
+  const editor = p.getByLabel('Code editor', { exact: true }).first()
+  const dialog = p.locator('dialog input')
+  async function quickOpen(name: string) {
+    await p.keyboard.press('Control+p')
+    await dialog.fill(name)
+    await p.keyboard.press('Enter')
+    await expect(p.locator('.filetab.current')).toHaveText(name)
+    await expect(editor).toBeFocused()
+  }
+  await btn(p, 'New file').click()
+  await dialog.fill('notes/work.txt')
+  await p.keyboard.press('Enter')
+  await expect(editor).toBeFocused()
+  await p.keyboard.type('First draft')
+  await quickOpen('App.tsx')
+  await p.locator('.row button[title="notes/"]').click()
+  await quickOpen('work.txt')
+  await p.keyboard.type(' edited')
+  await p.locator('.row.selected').click({ button: 'right' })
+  await btn(p, 'Rename or move').click()
+  await dialog.fill('notes/final.txt')
+  await p.keyboard.press('Enter')
+  await expect(editor).toBeFocused()
+  await p.keyboard.press('Control+Shift+f')
+  const search = p.getByPlaceholder('Find in files')
+  await expect(search).toBeFocused()
+  await p.keyboard.type('First draft')
+  await p.locator('.result').first().click()
+  await expect(editor).toBeFocused()
+  await p.keyboard.press('Control+Shift+f')
+  await expect(search).toBeFocused()
+  await p.keyboard.type('edited')
+  await expect(search).toHaveValue('edited')
+  await expect(p.locator('.result').first()).toContainText('notes/final.txt:1')
+  await p.keyboard.press('Control+s')
+  await expect(p.locator('.local')).toContainText('Saved locally')
+  await p.reload()
+  await expect(p.locator('.filetab.current')).toHaveText('final.txt')
+  await p.locator('.xterm-screen').click()
+  await p.keyboard.type('cat notes/final.txt')
+  await p.keyboard.press('Enter')
+  await expect(terminal(p)).toContainText('First draft edited')
+})
+
+const million = ('123456789'.repeat(11) + '\n').repeat(10000)
+async function loadZip(p: Page, name: string, buffer: Buffer) {
+  await p
+    .locator('input[type=file]')
+    .setInputFiles({ name: name + '.zip', mimeType: 'application/zip', buffer })
+  await expect(btn(p, name)).toBeVisible()
+  await expect(p.locator('.monaco-editor').first()).toBeVisible()
+}
+async function download(p: Page, action: string, name: string) {
+  const event = p.waitForEvent('download')
+  await btn(p, action).click()
+  const file = await event
+  expect(file.suggestedFilename()).toBe(name)
+  return readFile(await file.path())
+}
+async function prepend(p: Page, text: string) {
+  await p
+    .locator('.monaco-editor')
+    .first()
+    .click({ position: { x: 110, y: 22 } })
+  await p.keyboard.press('Control+Home')
+  await p.keyboard.insertText(text)
+  await p.keyboard.press('Control+s')
+}
+test('a one-character overflow survives reload, file creation, recovery and a ZIP round trip', async ({
+  page: p,
+}) => {
+  await loadZip(p, 'boundary', Buffer.from(zipSync({ 'large.txt': strToU8(million) })))
+  await expect(p.locator('.recovery')).toHaveCount(0)
+  await prepend(p, 'X')
+  await expect(p.locator('.recovery')).toContainText('large.txt exceeds')
+  await expect(p.locator('.local')).toHaveText('Draft saved locally')
+  await p.reload()
+  await expect(p.locator('.recovery')).toContainText('ZIP export paused')
+  await btn(p, 'boundary').click()
+  await btn(p, 'Export ZIP').click()
+  const raw = await download(p, 'Download affected file', 'large.txt')
+  expect(raw.toString() === 'X' + million).toBe(true)
+  await btn(p, 'New file').click()
+  await p.locator('dialog input').fill('other.txt')
+  await btn(p, 'Create').click()
+  await expect(p.locator('.filetab.current')).toHaveText('other.txt')
+  await btn(p, 'Recover draft').click()
+  await btn(p, 'Open affected file').click()
+  await expect(p.locator('.filetab.current')).toHaveText('large.txt')
+  await p.keyboard.press('Control+Home')
+  await p.keyboard.press('Delete')
+  await p.keyboard.press('Control+s')
+  await expect(p.locator('.recovery')).toHaveCount(0)
+  await expect(p.locator('.local')).toHaveText('Saved locally')
+  await btn(p, 'boundary').click()
+  const zip = await download(p, 'Export ZIP', 'boundary.zip')
+  const files = unzipSync(zip)
+  expect(Buffer.from(files['large.txt']).toString() === million).toBe(true)
+  expect(files['other.txt']).toHaveLength(0)
+  await loadZip(p, 'restored', zip)
+  await expect(p.locator('.row button[title="other.txt"]')).toBeVisible()
+  await expect(p.locator('.recovery')).toHaveCount(0)
+})
+
+test('an older oversized save can be recovered even when another file is active', async ({
+  page: p,
+}) => {
+  // Seed the exact legacy IndexedDB shape without going through the new editor.
+  await p.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('forge-v1')
+        request.onsuccess = () => {
+          const db = request.result
+          const tx = db.transaction('projects', 'readwrite')
+          const store = tx.objectStore('projects')
+          const read = store.getAll()
+          read.onsuccess = () => {
+            const w = read.result[0]
+            w.files['legacy.txt'] = 'L' + ('123456789'.repeat(11) + '\n').repeat(10000)
+            store.put(w)
+          }
+          tx.oncomplete = () => {
+            db.close()
+            resolve()
+          }
+          tx.onabort = () => reject(tx.error)
+        }
+        request.onerror = () => reject(request.error)
+      }),
+  )
+  await p.reload()
+  await expect(p.locator('.local')).toHaveText('Draft saved locally')
+  await expect(p.locator('.recovery')).toContainText('legacy.txt')
+  await btn(p, 'Recover draft').click()
+  const raw = await download(p, 'Download affected file', 'legacy.txt')
+  expect(raw.toString() === 'L' + million).toBe(true)
+  await btn(p, 'Recover draft').click()
+  await btn(p, 'Open affected file').click()
+  await expect(p.locator('.filetab.current')).toHaveText('legacy.txt')
+  await typeCode(p, 'recovered')
+  await p.reload()
+  await expect(p.locator('.recovery')).toHaveCount(0)
+  await expect(p.locator('.view-lines').first()).toContainText('recovered')
+})
+
+test('a stale tab can download all unsaved text over the workspace limit', async ({
+  page: p,
+  context,
+}) => {
+  const files: Record<string, Uint8Array> = { 'notes.txt': strToU8('') }
+  for (let i = 0; i < 5; i++) files[i + '.txt'] = strToU8(million)
+  await loadZip(p, 'full', Buffer.from(zipSync(files)))
+  const stale = await context.newPage()
+  await stale.goto('/')
+  await expect(stale.locator('.filetab.current')).toHaveText('notes.txt')
+  await expect(stale.locator('.monaco-editor').first()).toBeVisible()
+  await p.locator('.row button[title="1.txt"]').click()
+  await expect(p.locator('.local')).toHaveText('Saved locally')
+  await prepend(stale, 'unsaved')
+  await expect(stale.locator('.toast')).toContainText('Another tab saved changes')
+  await expect(stale.locator('.recovery')).toContainText('Workspace exceeds 5 million')
+  await btn(stale, 'Recover draft').click()
+  const raw = await download(stale, 'Download all files as JSON', 'full-files.json')
+  const saved = JSON.parse(raw.toString())
+  expect(saved['notes.txt']).toBe('unsaved')
+  expect(saved['4.txt'] === million).toBe(true)
+  await stale.close()
+  await p.reload()
+  await expect(p.locator('.filetab.current')).toHaveText('1.txt')
+  await expect(p.locator('.recovery')).toHaveCount(0)
+})
+
+test('Quick Open moves through matches and resets the selection on a new filter', async ({
+  page: p,
+}) => {
+  await p.keyboard.press('Control+p')
+  const query = p.getByRole('dialog').locator('input')
+  await query.fill('.tsx')
+  await query.press('ArrowDown')
+  await expect(p.locator('dialog [aria-current]')).toHaveText('src/main.tsx')
+  await query.press('ArrowDown')
+  await query.press('Enter')
+  await expect(p.locator('.filetab.current')).toHaveText('Planet.tsx')
+  await p.keyboard.press('Control+p')
+  await query.press('ArrowUp')
+  await query.fill('App.tsx')
+  await query.press('Enter')
+  await expect(p.locator('.filetab.current')).toHaveText('App.tsx')
+})
+
+test('Database can browse saved and restored tables without running the open SQL file', async ({
+  page: p,
+}) => {
+  await btn(p, 'orbit').click()
+  await btn(p, 'New workspace').click()
+  await p.locator('dialog select').selectOption('SQLite')
+  await p.locator('dialog input').fill('Notebook')
+  await btn(p, 'Create workspace').click()
+  await expect(btn(p, 'Notebook')).toBeVisible()
+  await btn(p, 'Run').click()
+  const saturn = p.getByRole('cell', { name: 'Saturn' })
+  await expect(saturn).toBeVisible()
+  await btn(p, 'Database').click()
+  await btn(p, 'New SQL file').click()
+  await expect(p.locator('dialog input')).toHaveValue('query-2.sql')
+  await btn(p, 'Create').click()
+  await expect(p.locator('.filetab.current')).toHaveText('query-2.sql')
+  await typeCode(p, 'DROP TABLE planets;')
+  await p.reload()
+  await btn(p, 'Database').click()
+  const table = btn(p, 'planets · table')
+  await table.click()
+  await expect(saturn).toBeVisible()
+  await expect(p.locator('.filetab.current')).toHaveText('query-2.sql')
+  await btn(p, 'History').click()
+  await btn(p, 'Save snapshot').click()
+  await p.locator('dialog input').fill('Planets intact')
+  await p.getByRole('dialog').getByRole('button', { name: 'Save snapshot' }).click()
+  await expect(p.getByText('Planets intact')).toBeVisible()
+  await btn(p, 'Run').click()
+  await btn(p, 'Database').click()
+  await expect(p.getByText('No tables or views yet.')).toBeVisible()
+  await btn(p, 'History').click()
+  await p.getByText('Planets intact').click()
+  await btn(p, 'Restore').click()
+  await expect(p.locator('.row.selected')).toContainText('query-2.sql')
+  await btn(p, 'Database').click()
+  await table.click()
+  await expect(saturn).toBeVisible()
+})

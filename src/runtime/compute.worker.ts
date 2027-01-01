@@ -3,19 +3,33 @@ import sqlUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import { MAX_DATABASE_BYTES, type Workspace } from '../model'
 import type { loadPyodide } from 'pyodide'
 
-self.onmessage = async ({ data: w }: { data: Workspace }) => {
+type Inspection =
+  { inspect: 'schema'; db: Uint8Array } | { inspect: 'rows'; db: Uint8Array; table: string }
+self.onmessage = async ({ data: w }: MessageEvent<Workspace | Inspection>) => {
   try {
-    if (w.active.toLowerCase().endsWith('.sql')) {
+    if ('inspect' in w || w.active.toLowerCase().endsWith('.sql')) {
       const SQL = await initSQL({ locateFile: () => sqlUrl })
       const db = new SQL.Database(w.db)
-      const results = db.exec(w.files[w.active])
-      const schema =
-        db.exec("SELECT name, type FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name")[0]
-          ?.values ?? []
-      const bytes = db.export()
-      if (bytes.length > MAX_DATABASE_BYTES) throw Error('Database exceeds 8 MB.')
-      postMessage({ results, db: bytes, schema })
-      db.close()
+      try {
+        if ('inspect' in w) {
+          db.exec('PRAGMA query_only=ON')
+          if (w.inspect === 'schema') {
+            const query =
+              "SELECT name, type FROM sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY name"
+            postMessage({ schema: db.exec(query)[0]?.values ?? [] })
+          } else {
+            const query = 'SELECT * FROM "' + w.table.replaceAll('"', '""') + '" LIMIT 100'
+            postMessage({ results: db.exec(query) })
+          }
+          return
+        }
+        const results = db.exec(w.files[w.active])
+        const bytes = db.export()
+        if (bytes.length > MAX_DATABASE_BYTES) throw Error('Database exceeds 8 MB.')
+        postMessage({ results, db: bytes })
+      } finally {
+        db.close()
+      }
     } else {
       const base = location.origin + '/runtime/'
       const mod: { loadPyodide: typeof loadPyodide } = await import(

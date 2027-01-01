@@ -51,25 +51,54 @@ export function validatePath(path: string) {
   }
   return path
 }
-export function validate(files: Files) {
+// Edits can exceed interchange limits. Keep the draft editable, including path
+// operations, while requiring a valid layout for every workspace.
+export function validateLayout(files: Files) {
   const paths = Object.keys(files)
   if (paths.length > 500) throw Error('A workspace can contain up to 500 entries.')
-  let size = 0
   for (const path of paths) {
     validatePath(path)
     if (path.split('/')[0] === '.forge-db.sqlite')
       throw Error('This filename is reserved for the database.')
     const value = files[path]
-    if (typeof value !== 'string' || value.includes('\0')) throw Error('Only text files are supported.')
+    if (typeof value !== 'string') throw Error('Only text files are supported.')
     if (path.endsWith('/') && value.length) throw Error('Folders cannot contain file data.')
-    if (value.length > 1_000_000) throw Error(path + ' exceeds the 1 million character limit.')
-    size += value.length
-    if (size > 5_000_000) throw Error('Workspace exceeds 5 million characters.')
     const parts = path.split('/')
     for (let i = 1; i < parts.length; i++)
       if (Object.hasOwn(files, parts.slice(0, i).join('/')))
         throw Error('A file is in the way of this folder.')
   }
+  return files
+}
+
+const FILE_LIMIT = 1_000_000
+const WORKSPACE_LIMIT = 5_000_000
+export function contentProblem(files: Files) {
+  let total = 0
+  for (const [path, value] of Object.entries(files)) {
+    if (value.length > FILE_LIMIT)
+      return {
+        path,
+        message: path + ' exceeds the 1 million character limit. Shorten or split the file.',
+      }
+    if (value.includes('\0'))
+      return { path, message: path + ' contains a null character. Remove it to export text.' }
+    total += value.length
+  }
+  if (total > WORKSPACE_LIMIT)
+    return {
+      path: '',
+      message:
+        'Workspace exceeds 5 million characters. Remove ' +
+        (total - WORKSPACE_LIMIT).toLocaleString('en') +
+        ' characters to export.',
+    }
+}
+
+export function validate(files: Files) {
+  validateLayout(files)
+  const problem = contentProblem(files)
+  if (problem) throw Error(problem.message)
   return files
 }
 
@@ -116,7 +145,7 @@ export function changePath(w: Workspace, from: string, to: string | null) {
     active = to
     tabs.push(to)
   }
-  return { ...w, files: validate(files), tabs, active }
+  return { ...w, files: validateLayout(files), tabs, active }
 }
 export function archive(w: Workspace) {
   const entries: Record<string, Uint8Array> = {}

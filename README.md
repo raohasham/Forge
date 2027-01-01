@@ -74,14 +74,22 @@ WebContainers require cross-origin isolation and a supported browser. Review [br
 - ZIP interchange supports UTF-8 text and the reserved `.forge-db.sqlite` database file. Git objects, snapshots, dependencies and private browser settings stay on the device. The importer accepts up to 500 workspace entries, 1 million characters per file and 5 million total. The archive limit is 24 MB. SQLite imports and saves are limited to 8 MB. Forge verifies imported databases with SQLite’s quick check before creating a workspace. A worker handles ZIP compression and extraction so the editor stays responsive.
 - Browser storage can be evicted or cleared. Export backups before changing browsers, origins or profiles. Git remotes, account sync, simultaneous editing and arbitrary native binaries are outside this version.
 
+### Recovering a draft
+
+If an edit crosses a text limit, Forge keeps the full draft and pauses ZIP export. **Draft saved locally** confirms the browser saved it. **Unsaved changes** means you should keep the tab open. In either case, use **Recover draft** to download the affected file, all file contents as a JSON map keyed by path, or the SQLite database separately. The JSON is for manual recovery. Forge imports ZIP files.
+
+You can still create files, rename them and split large files. Shorten individual files to 1 million characters or less and reduce the workspace to 5 million characters or less. Remove any null characters. ZIP export becomes available again as soon as these conditions are met.
+
 ## Verification
 
+Run the full checks in a development workspace with Node.js 24. Leave port 4173 free so Playwright can start its own production preview.
+
 ```sh
-npm test
-npm run build
+npm ci
 npx playwright install chromium
-npm run e2e
-TEST_NODE=1 npm run e2e -- -g WebContainer
+TEST_NODE=1 npm run verify
 ```
 
-Set `CHROMIUM_PATH` to use an installed Chromium executable. The network-dependent WebContainer test is opt-in. Other browser tests exercise the production bundle, including offline reload, recovery, concurrent tabs, runtime failures, Git history and ZIP transfer.
+Set `CHROMIUM_PATH` to use an installed Chromium executable and skip the browser download. The local check runs the dependency audit, formatting checks, unit tests, TypeScript, the production build and browser tests. Omit `TEST_NODE=1` to skip the network-dependent WebContainer test. Use `npm test` for the quick unit suite.
+
+GitHub Actions only runs unit tests when manually requested. Pushes and pull requests start no jobs. Run the full checks locally before releasing a build.

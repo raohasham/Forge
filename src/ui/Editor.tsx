@@ -84,7 +84,7 @@ export default function Editor(props: {
   position: (s: string) => void
   size: number
   wrap: boolean
-  jump?: { path: string; line: number }
+  jump?: { path: string; line?: number }
 }) {
   const el = useRef<HTMLDivElement>(null)
   const editor = useRef<m.editor.IStandaloneCodeEditor | null>(null)
@@ -165,8 +165,10 @@ export default function Editor(props: {
   useLayoutEffect(() => {
     if (jump && jump.path === w.active) {
       const e = editor.current!
-      e.setPosition({ lineNumber: jump.line, column: 1 })
-      e.revealLineInCenter(jump.line)
+      if (jump.line) {
+        e.setPosition({ lineNumber: jump.line, column: 1 })
+        e.revealLineInCenter(jump.line)
+      }
       e.focus()
     }
   }, [jump])

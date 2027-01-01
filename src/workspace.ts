@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { save } from './store'
-import type { Workspace } from './model'
+import { contentProblem, type Workspace } from './model'
 
 export function useWorkspace(initial: Workspace) {
   const [w, set] = useState(initial)
@@ -8,7 +8,11 @@ export function useWorkspace(initial: Workspace) {
   const revision = useRef(initial.revision)
   const saved = useRef(initial)
   const queue = useRef(Promise.resolve())
-  const [status, show] = useState('Saved locally')
+  // Derive draft state from the actual text so older saves and restored snapshots
+  // get exactly the same recovery options as a new edit.
+  const problem = useMemo(() => contentProblem(w.files), [w.files])
+  const [saveState, show] = useState('Saved locally')
+  const status = problem && saveState === 'Saved locally' ? 'Draft saved locally' : saveState
   function update(next: Workspace) {
     current.current = next
     set(next)
@@ -46,5 +50,5 @@ export function useWorkspace(initial: Workspace) {
       document.removeEventListener('visibilitychange', hide)
     }
   }, [])
-  return { w, current, update, status, flush }
+  return { w, current, update, status, flush, problem }
 }
