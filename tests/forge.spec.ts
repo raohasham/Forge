@@ -182,3 +182,16 @@ test('WebContainer starts Node.js and serves an HTTP response on the same device
   await btn(p, 'HTTP response').click()
   await expect(p.locator('dialog pre')).toHaveText('Hello Node')
 })
+
+test('a slash cannot delete a file from the rename dialog', async ({ page: p }) => {
+  const source = p.locator('.row button[title="src/App.tsx"]')
+  await source.click({ button: 'right' })
+  await btn(p, 'Rename or move').click()
+  await p.getByRole('dialog').locator('input').fill('/')
+  await btn(p, 'Rename').click()
+  await expect(p.locator('.toast')).toContainText('Enter a path')
+  await expect(source).toBeVisible()
+  await p.reload()
+  await btn(p, 'Run').click()
+  await expect(preview(p).locator('h1')).toHaveText('Saturn')
+})

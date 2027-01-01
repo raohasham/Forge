@@ -185,7 +185,7 @@ export default function App({
       input: from.replace(/\/$/, '') || prefix,
       submit: from ? 'Rename' : 'Create',
       accept: (s) => {
-        const next = changePath(w, from, s.trim().replace(/\/$/, '') + (dir ? '/' : ''))
+        const next = changePath(current.current, from, s.trim().replace(/\/$/, '') + (dir ? '/' : ''))
         update(next)
         show('Explorer')
         focusCode()
@@ -207,7 +207,7 @@ export default function App({
             submit: 'Delete',
             accept: async () => {
               await capture(w, 'Before deleting ' + path)
-              update(changePath(current.current, path, ''))
+              update(changePath(current.current, path, null))
             },
           }),
       ],

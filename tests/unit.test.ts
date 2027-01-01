@@ -22,7 +22,7 @@ it('updates open tabs and selection on folder moves and deletes', () => {
   expect(next.active).toBe('lib/app.js')
   expect(next.tabs).toEqual(['lib/app.js'])
   expect(next.files).toEqual({ 'lib/app.js': 'test', 'src2/a.ts': 'ok' })
-  expect(changePath(next, 'lib/', '').active).toBe('')
+  expect(changePath(next, 'lib/', null).active).toBe('')
   expect(() => changePath(next, 'lib/', 'src2/')).toThrow()
 })
 it('rejects file-directory collisions and oversized files', () => {
@@ -44,4 +44,12 @@ it('rejects invalid archives', () => {
 it('reserves the database path and rejects recursive moves', () => {
   expect(() => project('test', { '.forge-db.sqlite': 'hello' })).toThrow()
   expect(() => changePath(project('test', { 'lib/test.js': 'hello' }), 'lib/', 'lib/sub/')).toThrow()
+})
+it('keeps a rename separate from deletion even with a missing destination', () => {
+  const w = project('x', { 'src/app.ts': 'original' })
+  expect(() => changePath(w, 'src/app.ts', '')).toThrow()
+  expect(() => changePath(w, 'src/app.ts', 'folder/')).toThrow()
+  expect(() => changePath(w, 'src/', 'file')).toThrow()
+  expect(changePath(w, 'src/app.ts', 'new.ts').files).toEqual({ 'new.ts': 'original' })
+  expect(changePath(w, 'src/app.ts', null).files).toEqual({})
 })
