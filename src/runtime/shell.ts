@@ -2,7 +2,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { WebContainer, WebContainerProcess } from '@webcontainer/api'
-import { validate, type Files } from '../model'
+import { decodeText, validate, type Files } from '../model'
 
 export const clean = (s: string) => s.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '')
 export class Shell {
@@ -193,7 +193,7 @@ export class Shell {
         const path = prefix + item.name
         if (item.isDirectory() && prefix.split('/').length < 24) await collect(path + '/')
         else if (item.isFile()) {
-          files[path] = new TextDecoder('utf8', { fatal: true }).decode(await wc.fs.readFile(path))
+          files[path] = decodeText(await wc.fs.readFile(path))
           validate(files)
         }
       }

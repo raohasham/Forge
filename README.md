@@ -71,7 +71,7 @@ WebContainers require cross-origin isolation and a supported browser. Review [br
 - Run trusted code only. Python has access to browser APIs through its JavaScript bridge. Worker isolation supports cancellation and responsiveness. It is not a hostile-code security boundary. A web preview can still consume CPU or hang its tab.
 - Open imported workspaces for review before running them. Avoid storing secrets. Code and npm scripts you run may access external services.
 - Python and SQL runs have a 30-second timeout. The bundled Python runtime includes the standard library. Third-party Python packages are outside the built-in workflow.
-- ZIP interchange supports UTF-8 text and the reserved `.forge-db.sqlite` database file. Git objects, snapshots, dependencies and private browser settings stay on the device. The importer accepts up to 500 workspace entries, 1 million characters per file and 5 million total. The archive limit is 24 MB. SQLite saves are limited to 8 MB.
+- ZIP interchange supports UTF-8 text and the reserved `.forge-db.sqlite` database file. Git objects, snapshots, dependencies and private browser settings stay on the device. The importer accepts up to 500 workspace entries, 1 million characters per file and 5 million total. The archive limit is 24 MB. SQLite imports and saves are limited to 8 MB.
 - Browser storage can be evicted or cleared. Export backups before changing browsers, origins or profiles. Git remotes, account sync, simultaneous editing and arbitrary native binaries are outside this version.
 
 ## Verification

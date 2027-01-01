@@ -37,6 +37,17 @@ it('round trips UTF-8 files, empty files, directories and SQLite bytes', () => {
   expect(loaded.db).toEqual(w.db)
   expect(loaded.id).not.toBe(w.id)
 })
+it('preserves a leading UTF-8 byte order mark when restoring a ZIP', () => {
+  const w = project('example', { 'hello.txt': '\uFEFFHello' })
+  expect(unpack(archive(w), 'copy').files).toEqual(w.files)
+})
+it('checks the database size and full SQLite signature during import', () => {
+  const bytes = new Uint8Array(8_000_001)
+  bytes.set(strToU8('SQLite format 3\0'))
+  const load = (data: Uint8Array) => unpack(zipSync({ '.forge-db.sqlite': data }), 'copy')
+  expect(() => load(bytes)).toThrow(/8 MB/)
+  expect(() => load(strToU8('SQLite format 3x'))).toThrow(/Invalid database/)
+})
 it('rejects invalid archives', () => {
   expect(() => unpack(zipSync({ '../bad': strToU8('x') }), 'x')).toThrow()
   expect(() => unpack(zipSync({ x: new Uint8Array([255]) }), 'x')).toThrow()

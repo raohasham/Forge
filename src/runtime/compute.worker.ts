@@ -1,6 +1,6 @@
 import initSQL from 'sql.js'
 import sqlUrl from 'sql.js/dist/sql-wasm.wasm?url'
-import type { Workspace } from '../model'
+import { MAX_DATABASE_BYTES, type Workspace } from '../model'
 import type { loadPyodide } from 'pyodide'
 
 self.onmessage = async ({ data: w }: { data: Workspace }) => {
@@ -13,7 +13,7 @@ self.onmessage = async ({ data: w }: { data: Workspace }) => {
         db.exec("SELECT name, type FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name")[0]
           ?.values ?? []
       const bytes = db.export()
-      if (bytes.length > 8e6) throw Error('Database exceeds 8 MB.')
+      if (bytes.length > MAX_DATABASE_BYTES) throw Error('Database exceeds 8 MB.')
       postMessage({ results, db: bytes, schema })
       db.close()
     } else {
