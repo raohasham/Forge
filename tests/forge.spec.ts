@@ -102,7 +102,15 @@ test('offline reload can compile the workspace and run Python without a server',
   await p.evaluate(async () => {
     await navigator.serviceWorker.ready
   })
+  await expect.poll(() => p.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await context.setOffline(true)
+  // A newly installed worker must handle lazy chunks even before the first reload.
+  await btn(p, 'Pair editing').click()
+  await expect(btn(p, 'Share with another tab')).toBeVisible()
+  await btn(p, 'Close dialog').click()
+  await btn(p, 'Source control').click()
+  await expect(p.getByLabel('Commit message')).toBeVisible()
+  await btn(p, 'Explorer').click()
   await p.reload()
   await expect(p.getByText('Offline', { exact: true })).toBeVisible()
   await btn(p, 'Run').click()
@@ -481,4 +489,133 @@ test('Database can browse saved and restored tables without running the open SQL
   await btn(p, 'Database').click()
   await table.click()
   await expect(saturn).toBeVisible()
+})
+
+test('a pair edits one draft concurrently, applies it explicitly and can restore the original', async ({
+  page: p,
+  context,
+}) => {
+  test.setTimeout(120000)
+  const guest = await context.newPage()
+  guest.on('pageerror', (e) => {
+    throw e
+  })
+  await guest.goto('/')
+  await btn(p, 'Pair editing').click()
+  await btn(p, 'Share with another tab').click()
+  const code = await p.getByLabel('Invitation', { exact: true }).inputValue()
+  expect(code).toMatch(/^forge-tab-/)
+  await btn(guest, 'Pair editing').click()
+  await guest.getByLabel('Paste invitation').fill(code)
+  await btn(guest, 'Join session').click()
+  for (const page of [p, guest]) {
+    await expect(page.locator('.pairLine .connected')).toHaveText('Connected')
+    await expect(page.locator('.pairLine strong')).toHaveText('App.tsx')
+    await expect(page.locator('.sharedEditor .monaco-editor')).toBeVisible()
+  }
+  await expect(btn(guest, 'Apply to file')).toHaveCount(0)
+  await guest
+    .locator('.sharedEditor .monaco-editor')
+    .first()
+    .click({ position: { x: 121, y: 21 } })
+  await guest.keyboard.press('Control+a')
+  const source = 'export default () => <h1>Paired</h1>'
+  await guest.keyboard.insertText(source)
+  await expect(p.locator('.sharedEditor .view-lines')).toContainText('Paired')
+  await p
+    .locator('.sharedEditor .monaco-editor')
+    .first()
+    .click({ position: { x: 121, y: 21 } })
+  await p.keyboard.press('Control+Home')
+  await guest.keyboard.press('Control+End')
+  await Promise.all([p.keyboard.insertText('/*host*/'), guest.keyboard.insertText('/*guest*/')])
+  const final = '/*host*/' + source + '/*guest*/'
+  for (const page of [guest, p]) {
+    await expect(page.locator('.sharedEditor .view-lines')).toContainText('/*host*/')
+    await expect(page.locator('.sharedEditor .view-lines')).toContainText('/*guest*/')
+    expect((await download(page, 'Download draft', 'App.tsx')).toString()).toBe(final)
+  }
+  await expect(preview(p).locator('h1')).toHaveText('Saturn')
+  await btn(p, 'Apply to file').click()
+  await expect(guest.getByText('Disconnected', { exact: true })).toBeVisible()
+  await guest.close()
+  await expect(p.getByRole('dialog')).toHaveCount(0)
+  await expect(p.locator('.preview iframe')).toHaveCount(0)
+  await p.reload()
+  await btn(p, 'Run').click()
+  await expect(preview(p).locator('h1')).toHaveText('Paired')
+  await btn(p, 'History').click()
+  await p.getByText('Before pair editing src/App.tsx').click()
+  await btn(p, 'Restore').click()
+  await expect(p.locator('.row.selected')).toContainText('App.tsx')
+  await btn(p, 'Run').click()
+  await expect(preview(p).locator('h1')).toHaveText('Saturn')
+})
+
+test('pairing rejects an invalid invitation and leaves the local file alone', async ({ page: p }) => {
+  await btn(p, 'Pair editing').click()
+  await p.getByLabel('Paste invitation').fill('incomplete')
+  await btn(p, 'Join session').click()
+  await expect(p.locator('.pair [role=alert]')).toContainText('complete Forge invitation')
+  await btn(p, 'Close dialog').click()
+  await expect(p.locator('.filetab.current')).toHaveText('App.tsx')
+  await expect(preview(p).locator('h1')).toHaveText('Saturn')
+})
+
+test('direct WebRTC pairing between separate browser profiles transfers only the selected file', async ({
+  page: host,
+  browser,
+}) => {
+  test.setTimeout(120000)
+  const text = '\uFEFFhello\r\nfrom Forge'
+  await loadZip(
+    host,
+    'private',
+    Buffer.from(zipSync({ 'shared.txt': strToU8(text), 'other.txt': strToU8('Private note') })),
+  )
+  await btn(host, 'Pair editing').click()
+  await btn(host, 'Share with another device').click()
+  const invitation = host.getByLabel('Invitation', { exact: true })
+  const unavailable = host.locator('.pair [role=alert]')
+  await expect(invitation.or(unavailable)).toBeVisible()
+  if (await unavailable.isVisible()) {
+    await expect(unavailable).toContainText('no direct network route')
+    await expect(btn(host, 'Share with another tab')).toBeVisible()
+    test.skip(true, 'No WebRTC candidates in this browser')
+  }
+  const guest = await browser.newPage()
+  try {
+    guest.on('pageerror', (err) => {
+      throw err
+    })
+    await guest.goto('/')
+    await expect(preview(guest).locator('h1')).toHaveText('Saturn')
+    await btn(guest, 'Pair editing').click()
+    await guest.getByLabel('Paste invitation').fill(await invitation.inputValue())
+    await btn(guest, 'Join session').click()
+    const reply = await guest.getByLabel('Reply', { exact: true }).inputValue()
+    await host.getByLabel('Partner reply').fill(reply)
+    await btn(host, 'Connect').click()
+    await expect(guest.locator('.pairLine .connected')).toHaveText('Connected')
+    await expect(guest.locator('.pairLine strong')).toHaveText('shared.txt')
+    await expect(guest.locator('.sharedEditor .view-lines')).toContainText('hello')
+    await guest
+      .locator('.sharedEditor .monaco-editor')
+      .first()
+      .click({ position: { x: 110, y: 21 } })
+    await guest.keyboard.press('Control+End')
+    await guest.keyboard.insertText(' 🪐')
+    await expect(host.locator('.sharedEditor .view-lines')).toContainText('🪐')
+    expect((await download(host, 'Download draft', 'shared.txt')).toString()).toBe(text + ' 🪐')
+    await btn(host, 'Apply to file').click()
+    await expect(host.getByRole('dialog')).toHaveCount(0)
+    await expect(guest.getByText('Disconnected', { exact: true })).toBeVisible()
+    expect((await download(guest, 'Download draft', 'shared.txt')).toString()).toBe(text + ' 🪐')
+    await btn(guest, 'Close dialog').click()
+    await expect(btn(guest, 'orbit')).toBeVisible()
+    await expect(guest.locator('.row').filter({ hasText: /other\.txt|shared\.txt/ })).toHaveCount(0)
+    await expect(preview(guest).locator('h1')).toHaveText('Saturn')
+  } finally {
+    await guest.close()
+  }
 })

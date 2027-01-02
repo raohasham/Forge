@@ -911,3 +911,59 @@ dialog:has(.diff) {
 .diff {
   height: 60dvh;
 }
+dialog:has(.pair) {
+  width: min(470px, 94vw);
+  max-height: 92dvh;
+}
+dialog:has(.sharedEditor) {
+  width: min(960px, 94vw);
+}
+.pair {
+  padding: 12px 18px 18px;
+}
+.pair p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #aebbd0;
+}
+.pair p[role='alert'] {
+  color: #ffb093;
+}
+.pair textarea {
+  font: 12px var(--mono);
+  display: block;
+  border: 1px solid #323a48;
+  border-radius: 6px;
+  color: var(--fg);
+  background: #101217;
+  width: 100%;
+  height: 72px;
+  padding: 10px;
+  resize: vertical;
+  margin: 14px 0;
+}
+.pairLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.pairLine strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pairLine .connected {
+  color: #75ddbb;
+}
+.sharedEditor {
+  margin: 12px -18px 0;
+  height: 50dvh;
+  border-block: 1px solid var(--line);
+}
+.yRemoteSelection {
+  background: #47dfbc40;
+}
+.yRemoteSelectionHead {
+  border-left: 2px solid #62dfbc;
+}

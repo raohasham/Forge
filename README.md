@@ -21,6 +21,16 @@ Open http://localhost:4173 in a current desktop Chromium browser. Use `npm run d
 3. In **History**, save a snapshot before trying a large change. Select a snapshot to restore it. Restoring also backs up the current files.
 4. Select **orbit → New workspace** for HTML, Python, SQLite or Node.js. Use **Run** to execute the project or the active Python or SQL file.
 5. Use **Export ZIP** to keep a separate backup. Imports open as new workspaces and wait for you to run them.
+6. Open **Pair editing** to work on one file together. The host reviews the draft before applying it to the workspace.
+
+## Pair editing
+
+Forge uses Yjs and Monaco to merge concurrent edits and show the other cursor. Pick one file up to 48,000 characters. Share invitation codes privately with a trusted partner. The codes expire after five minutes.
+
+- **Two tabs** — Select **Share with another tab**. Open Forge in a second tab on the same origin and browser profile, select **Pair editing**, paste the invitation and choose **Join session**. This uses BroadcastChannel and works offline after caching. Tabs in one browser profile already have access to the same local storage.
+- **Two devices** — Select **Share with another device**. The guest pastes the invitation into **Pair editing**, then sends the generated reply to the host. The host pastes it and selects **Connect**. This uses a direct WebRTC data channel with manual signaling. It needs a reachable network path, usually on the same LAN. Some browsers or networks prevent it. No discovery or relay service is configured. The codes can include network addresses.
+
+The shared draft starts with the file name and text. Edits and cursor positions travel between the two editors. The session gives the other device no terminal or project access. Incoming changes stay in memory and do not run. Either person can **Download draft**. The host can **Apply to file** to end the session, take a recovery snapshot and save the changes. Review the file before running. After a disconnect, keep both copies if the final edits were still in transit.
 
 ## What runs where
 
@@ -72,7 +82,7 @@ WebContainers require cross-origin isolation and a supported browser. Review [br
 - Open imported workspaces for review before running them. Avoid storing secrets. Code and npm scripts you run may access external services.
 - Python and SQL runs have a 30-second timeout. The bundled Python runtime includes the standard library. Third-party Python packages are outside the built-in workflow.
 - ZIP interchange supports UTF-8 text and the reserved `.forge-db.sqlite` database file. Git objects, snapshots, dependencies and private browser settings stay on the device. The importer accepts up to 500 workspace entries, 1 million characters per file and 5 million total. The archive limit is 24 MB. SQLite imports and saves are limited to 8 MB. Forge verifies imported databases with SQLite’s quick check before creating a workspace. A worker handles ZIP compression and extraction so the editor stays responsive.
-- Browser storage can be evicted or cleared. Export backups before changing browsers, origins or profiles. Git remotes, account sync, simultaneous editing and arbitrary native binaries are outside this version.
+- Browser storage can be evicted or cleared. Export backups before changing browsers, origins or profiles. Git remotes, account sync, workspace-wide multiplayer editing and arbitrary native binaries are outside this version.
 
 ### Recovering a draft
 

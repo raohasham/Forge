@@ -39,7 +39,10 @@
     "pyodide": "^0.29.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sql.js": "^1.17.0"
+    "sql.js": "^1.17.0",
+    "y-monaco": "^0.1.6",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

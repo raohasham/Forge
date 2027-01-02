@@ -15,6 +15,8 @@ export default defineConfig({
       injectRegister: 'script',
       workbox: {
         cleanupOutdatedCaches: true,
+        // Serve lazy bundles to the first open tab once precaching finishes.
+        clientsClaim: true,
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         globPatterns: ['**/*.{html,css,js,mjs,wasm,zip,json,svg,woff2,ttf}'],
         navigateFallbackDenylist: [/^\/runtime\//],

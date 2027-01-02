@@ -64,7 +64,7 @@ m.editor.defineTheme('forge', {
     'editorOverviewRuler.border': '#00000000',
   },
 })
-const languages: Record<string, string> = {
+export const languages: Record<string, string> = {
   tsx: 'typescript',
   ts: 'typescript',
   jsx: 'javascript',

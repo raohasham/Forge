@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Atom,
   File,
@@ -156,7 +156,10 @@ export function Dialog({
     <dialog
       aria-label={title}
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
@@ -214,4 +217,28 @@ export function Select({
       <ChevronsUpDown size={14} />
     </label>
   )
+}
+
+// A lost connection during a dynamic import must leave the rest of the IDE,
+// including the user's unsaved work and export controls, mounted.
+export class Feature extends Component<{ name: string; close?: () => void; children: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    const { name, close, children } = this.props
+    const message = this.state.failed
+      ? name + ' is unavailable. Save your changes, reconnect and reload Forge.'
+      : 'Opening ' + name + '…'
+    const fallback = close ? (
+      <Dialog title={name} close={close}>
+        <div className="inset">{message}</div>
+      </Dialog>
+    ) : (
+      <div className="empty inset">{message}</div>
+    )
+    if (this.state.failed) return fallback
+    return <Suspense fallback={fallback}>{children}</Suspense>
+  }
 }

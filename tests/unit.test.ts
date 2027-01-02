@@ -1,4 +1,5 @@
-import { it, expect } from 'vitest'
+import { it, expect, vi } from 'vitest'
+import { PairSession, PAIR_LIMIT } from '../src/runtime/pair'
 import { zipSync, strToU8 } from 'fflate'
 import { archive, unpack, validatePath, project, changePath, validate } from '../src/model'
 it.each([
@@ -88,4 +89,43 @@ it('enforces the aggregate limit and text-only rule independently', () => {
   expect(validate(files)).toBe(files)
   expect(() => validate({ ...files, f: '1' })).toThrow(/5 million/)
   expect(() => validate({ a: 'x\0y' })).toThrow(/null character/)
+})
+
+it('merges concurrent Yjs edits, preserves the original encoding and disconnects cleanly', async () => {
+  const host = new PairSession(vi.fn(), vi.fn())
+  const joined = vi.fn(),
+    left = vi.fn()
+  const guest = new PairSession(joined, left)
+  try {
+    const code = await host.host('private/greeting.txt', '\uFEFFone\r\ntwo', true)
+    await guest.join(code)
+    await vi.waitFor(() => expect(joined).toHaveBeenCalledWith('greeting.txt'))
+    expect(guest.value).toBe('\uFEFFone\r\ntwo')
+    host.text.insert(0, 'A')
+    guest.text.insert(guest.text.length, 'B')
+    await vi.waitFor(() => {
+      expect(guest.value).toBe('\uFEFFAone\r\ntwoB')
+      expect(host.value).toBe(guest.value)
+    })
+    host.stop()
+    await vi.waitFor(() => expect(left).toHaveBeenCalledOnce())
+    guest.text.insert(0, 'offline')
+    expect(host.value).toBe('\uFEFFAone\r\ntwoB')
+  } finally {
+    guest.dispose()
+    host.dispose()
+  }
+})
+it('blocks an oversized share and invalid invitations before opening a peer connection', async () => {
+  const session = new PairSession(vi.fn(), vi.fn())
+  try {
+    await expect(session.host('big', 'a'.repeat(PAIR_LIMIT + 1), true)).rejects.toThrow(/48,000/)
+    await expect(session.join('invalid')).rejects.toThrow(/invitation/)
+    await expect(
+      session.join(JSON.stringify({ forge: 1, type: 'answer', sdp: 'a=candidate:' })),
+    ).rejects.toThrow(/invitation/)
+    expect(session.value).toBe('')
+  } finally {
+    session.dispose()
+  }
 })

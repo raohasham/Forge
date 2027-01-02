@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Files as FilesIcon,
   Search,
@@ -47,6 +47,7 @@ import {
   BookOpen,
   PanelTop,
   CheckCheck,
+  UsersRound,
 } from 'lucide-react'
 import {
   leaf,
@@ -64,10 +65,11 @@ import { starter, templates } from './templates'
 import { useWorkspace } from './workspace'
 import { useRuntime, type Tab } from './runtime/useRuntime'
 import { useSchema } from './runtime/useSchema'
-import { FileIcon, Dialog, Tool, Tree, Grip, Select, type Icon } from './ui/common'
+import { Feature, FileIcon, Dialog, Tool, Tree, Grip, Select, type Icon } from './ui/common'
 
 const Editor = lazy(() => import('./ui/Editor'))
 const Source = lazy(() => import('./ui/Source'))
+const Pair = lazy(() => import('./ui/Pair'))
 const panels = { Explorer: FilesIcon, Search, 'Source control': GitFork, History, Database }
 type Panel = keyof typeof panels
 type Action = [string, Icon, () => unknown, string?]
@@ -113,6 +115,7 @@ export default function App({
   const [query, search] = useState('')
   const [history, list] = useState<Snapshot[]>([])
   const [modal, dialog] = useState<Modal | null>(null)
+  const [pair, setPair] = useState<{ path: string; source: string }>()
   const [text, input] = useState('')
   const [choice, choose] = useState(0)
   const [kind, template] = useState<string>(templates[0])
@@ -146,6 +149,23 @@ export default function App({
   }
   function hide() {
     dialog(null)
+  }
+  function pairFile() {
+    const path = current.current.active
+    setPair({ path, source: current.current.files[path] ?? '' })
+  }
+  async function applyDraft(value: string) {
+    if (!pair || value === pair.source) return
+    await flush()
+    const before = current.current
+    if (before.files[pair.path] !== pair.source)
+      throw Error('The original file changed. Download the draft before leaving.')
+    await capture(before, 'Before pair editing ' + pair.path)
+    rt.stop()
+    right(false)
+    edit(pair.path, value)
+    await flush()
+    toast('Shared draft applied. Review changes before running.')
   }
   async function perform(fn: () => unknown) {
     try {
@@ -500,6 +520,7 @@ export default function App({
           ['Run project or current script', Play, () => rt.run(), 'Ctrl ↵'],
           ['New file', FilePlus2, () => file()],
           ['New workspace', Plus, create],
+          ['Pair editing', UsersRound, pairFile],
           ['Start Node.js shell', Terminal, rt.boot],
           ['Save snapshot', History, snapshot],
           ['Export ZIP', Download, download],
@@ -545,8 +566,11 @@ export default function App({
     window.addEventListener('resize', resize)
     window.addEventListener('online', change)
     window.addEventListener('offline', change)
-    navigator.serviceWorker?.ready.then(() => cached(true))
+    const cacheStatus = () => cached(!!navigator.serviceWorker?.controller)
+    navigator.serviceWorker?.addEventListener('controllerchange', cacheStatus)
+    navigator.serviceWorker?.ready.then(cacheStatus)
     return () => {
+      navigator.serviceWorker?.removeEventListener('controllerchange', cacheStatus)
       window.removeEventListener('resize', resize)
       window.removeEventListener('online', change)
       window.removeEventListener('offline', change)
@@ -554,7 +578,7 @@ export default function App({
   }, [])
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (modal) return
+      if (modal || pair) return
       if (e.key === 'Escape') {
         expand(false)
         toast('')
@@ -681,6 +705,7 @@ export default function App({
             />
           ))}
           <div className="spacer" />
+          <Tool title="Pair editing" icon={UsersRound} size={20} run={pairFile} />
           <Tool title="Keyboard shortcuts" icon={Keyboard} size={20} run={shortcuts} />
           <Tool title="Settings" icon={Settings} size={21} run={preferences} />
         </nav>
@@ -744,9 +769,9 @@ export default function App({
                 </div>
               )}
               {panel === 'Source control' && (
-                <Suspense fallback="Loading Git…">
+                <Feature name="Source control">
                   <Source w={w} restore={restore} error={error} open={open} />
-                </Suspense>
+                </Feature>
               )}
               {panel === 'Database' && (
                 <div className="inset">
@@ -828,7 +853,7 @@ export default function App({
             </div>
           )}
           <div className="code">
-            <Suspense fallback={<div className="empty">Opening editor…</div>}>
+            <Feature name="Editor">
               <Editor
                 w={w}
                 change={edit}
@@ -837,7 +862,7 @@ export default function App({
                 wrap={settings.wrap}
                 jump={jump}
               />
-            </Suspense>
+            </Feature>
             {!w.active && (
               <div className="empty overlay">
                 <img src="/forge.svg" width={44} alt="" />
@@ -1077,6 +1102,11 @@ export default function App({
             })
         }}
       />
+      {pair && (
+        <Feature name="Pair editing" close={() => setPair(undefined)}>
+          <Pair {...pair} apply={applyDraft} close={() => setPair(undefined)} download={downloadBlob} />
+        </Feature>
+      )}
       {modal && (
         <Dialog key={modal.title} title={modal.title} close={hide}>
           <form
