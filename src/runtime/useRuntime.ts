@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { QueryExecResult } from 'sql.js'
 import { ext, type Workspace, type Files } from '../model'
 import { Shell } from './shell'
+import { isPage, isScript, webHome } from './web'
 import Compute from './compute.worker?worker'
 
 type Input = {
@@ -24,6 +25,8 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
   const [results, setResults] = useState<QueryExecResult[]>([])
   const [html, render] = useState('')
   const [url, server] = useState('')
+  const [entry, setEntry] = useState(initial ? webHome(current.current.files) : '')
+  const target = useRef(entry)
   const port = useRef(0)
   const [live, setLive] = useState(initial)
   const [busy, setBusy] = useState(false)
@@ -49,6 +52,8 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     shell.stop()
     setBusy(false)
     setLive(false)
+    target.current = ''
+    setEntry('')
     server('')
     render('')
     setNode(false)
@@ -112,8 +117,10 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     if (manual) shell.print('$ forge dev', 34)
     try {
       const { compile } = await import('./compile')
-      const content = await compile(files, standalone.current)
+      const path = target.current
+      const content = await compile(files, path)
       if (counter.current !== id) return
+      setEntry(path)
       render(content)
       server('')
       issue('')
@@ -121,7 +128,7 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       reload((x) => x + 1)
       if (manual) {
         shell.print('✓  Ready in ' + Math.round(performance.now() - t) + ' ms', 32)
-        shell.print('➜  Preview:  forge://' + w.name + '/index.html', 36)
+        shell.print('➜  Preview:  forge://' + current.current.name + '/' + path, 36)
       }
     } catch (e) {
       if (counter.current === id) fail(e)
@@ -129,15 +136,14 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       if (counter.current === id) setBusy(false)
     }
   }
-  const standalone = useRef('')
   const last = useRef<Files | null>(initial ? w.files : null)
-  function preview(files: Files = w.files, script = '') {
-    standalone.current = script
+  function preview(files: Files = w.files, path = webHome(files)) {
     if (worker.current) stop()
     if (node) {
       shell.stop()
       setNode(false)
     }
+    target.current = path
     last.current = files
     showPreview()
     setLive(true)
@@ -180,6 +186,15 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       )
         return
       const text = e.data.text.slice(0, 8192)
+      if (e.data.level === 'navigate') {
+        const files = current.current.files
+        if (!shell.running && !worker.current && isPage(text) && Object.hasOwn(files, text)) {
+          target.current = text
+          last.current = files
+          void build(files, true)
+        }
+        return
+      }
       log((old) => [...old.slice(-199), text])
       if (e.data.level === 'error') issue(text)
     }
@@ -248,19 +263,22 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     }
     instance.postMessage(table === undefined ? work : { inspect: 'rows', db: work.db, table })
   }
-  function run(work = w) {
+  function run(work = w, explicit = false) {
     if (worker.current) return
     if (['py', 'sql'].includes(ext(work.active))) return compute(work)
-    if (!Object.hasOwn(work.files, 'index.html') && work.files['server.js'] !== undefined) {
+    if (isPage(work.active)) return preview(work.files, work.active)
+    const home = webHome(work.files)
+    if (!home && work.files['server.js'] !== undefined && (!explicit || work.active === 'server.js')) {
       return boot().then(() => {
         if (shell.running) shell.term.input('node server.js\r')
       })
     }
-    if (!work.files['index.html'] && ['js', 'ts', 'jsx', 'tsx'].includes(ext(work.active))) {
+    if ((explicit || !home) && isScript(work.active)) {
       bottom('Console')
       return preview(work.files, work.active)
     }
-    return preview(work.files)
+    if (explicit) throw Error('Select an HTML, JavaScript, TypeScript, Python or SQL file.')
+    return preview(work.files, home)
   }
   handler.current = async (cmd) => {
     const [name, ...args] = cmd.split(' '),
@@ -284,8 +302,10 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
       case 'run':
       case 'python':
       case 'sqlite':
-        if (path && !Object.hasOwn(w.files, path)) throw Error('File not found')
-        await run(path ? { ...w, active: path } : w)
+        if (path && (!Object.hasOwn(w.files, path) || path.endsWith('/'))) throw Error('File not found')
+        if (name === 'python' && ext(path || w.active) !== 'py') throw Error('Choose a Python file.')
+        if (name === 'sqlite' && ext(path || w.active) !== 'sql') throw Error('Choose a SQL file.')
+        await run(path ? { ...w, active: path } : w, !!path)
         break
       case 'node':
       case 'npm':
@@ -325,6 +345,9 @@ export function useRuntime({ current, initial, update, error, open, showPreview,
     node,
     key,
     run,
+    runFile: () => run(w, true),
+    entry,
+    refresh: () => preview(w.files, target.current),
     preview,
     stop,
     boot,

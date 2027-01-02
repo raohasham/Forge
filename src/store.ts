@@ -32,7 +32,13 @@ export async function load() {
     initial = true
   }
   await tx.done
-  const current = projects.find((p) => p.id === localStorage.getItem('current')) ?? projects[0]
+  // A reload should keep this tab on its own project. Only a new tab needs
+  // the browser-wide default.
+  const tab = sessionStorage.getItem('current')
+  const recent = localStorage.getItem('current')
+  const current =
+    projects.find((p) => p.id === tab) ?? projects.find((p) => p.id === recent) ?? projects[0]
+  sessionStorage.setItem('current', current.id)
   initial = initial || sessionStorage.getItem('start') === current.id
   sessionStorage.removeItem('start')
   return { current, initial, projects: projects.map(({ id, name }) => ({ id, name })) }

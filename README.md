@@ -23,6 +23,15 @@ Open http://localhost:4173 in a current desktop Chromium browser. Use `npm run d
 5. Use **Export ZIP** to keep a separate backup. Imports open as new workspaces and wait for you to run them.
 6. Open **Pair editing** to work on one file together. The host reviews the draft before applying it to the workspace.
 
+## Working with an existing project
+
+- **Preview a website** — Import a text-only ZIP. Forge finds `index.html` or `index.htm` at the top level or inside one enclosing folder, including the common `project-main/` layout. ZIP export keeps the original paths. Select another HTML file and press **Run** to preview it directly. Local HTML links, external script files in the workspace, inline JavaScript modules, stylesheets and SVG images work in the preview. The preview uses local files and does not provide server-side routing.
+- **Run one utility** — In a website project, **Run** normally starts the site. To execute a JavaScript or TypeScript file separately, use **Run options → Run active file** or type `run tools/sum.ts` in the Forge terminal. Check **Console** for output. **Refresh preview** reruns that file.
+- **Run a Python report** — A script in `tools/report.py` can import a sibling `tools/prices.py`. The script directory takes precedence over the workspace root for imports. Relative file reads start at the workspace root.
+- **Keep projects open side by side** — Select or import a different project in each tab. Reloading restores that tab’s workspace. If you edit the same project in two tabs, the revision check still protects the first save. Use **Pair editing** to edit a shared draft together.
+
+See the [workflow checklist](docs/workflows.md) for concrete examples and limits.
+
 ## Pair editing
 
 Forge uses Yjs and Monaco to merge concurrent edits and show the other cursor. Pick one file up to 48,000 characters. Share invitation codes privately with a trusted partner. The codes expire after five minutes.

@@ -51,8 +51,12 @@ self.onmessage = async ({ data: w }: MessageEvent<Workspace | Inspection>) => {
         if (path.includes('/')) py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')))
         if (!path.endsWith('/')) py.FS.writeFile(path, body)
       }
-      py.runPython("import sys; sys.path.insert(0, '/project')")
       py.globals.set('__file__', '/project/' + w.active)
+      // Use the script directory first, as Python does for a script invocation.
+      // Keep the workspace root available for project-level modules and data.
+      py.runPython(`import sys, os
+sys.argv = [__file__]
+sys.path[:0] = list(dict.fromkeys([os.path.dirname(__file__), '/project']))`)
       await py.runPythonAsync(w.files[w.active], { filename: w.active })
       postMessage({ done: true })
     }

@@ -2,6 +2,7 @@ import { starter } from '../templates'
 import * as esbuild from 'esbuild-wasm'
 import wasmURL from 'esbuild-wasm/esbuild.wasm?url'
 import { ext, folder, type Files } from '../model'
+import { isPage, linkedPage, localPath, webHome } from './web'
 
 let initialized: Promise<void> | undefined
 let vendor: Promise<string> | undefined
@@ -22,22 +23,15 @@ const react = () =>
       throw e
     }))
 function resolve(spec: string, importer: string, files: Files) {
-  const parts = spec.startsWith('/') ? [] : folder(importer).split('/').filter(Boolean)
-  for (const part of spec.split('/')) {
-    if (!part || part === '.') continue
-    if (part === '..') {
-      if (!parts.pop()) throw Error('Path escapes workspace')
-      continue
-    }
-    parts.push(part)
-  }
-  const base = parts.join('/')
+  const base = localPath(spec, importer)
+  if (base === undefined) throw Error('Unsupported workspace path: ' + spec)
   for (const suffix of [
     '',
     '.tsx',
     '.ts',
     '.jsx',
     '.js',
+    '.mjs',
     '.json',
     '/index.tsx',
     '/index.ts',
@@ -53,6 +47,11 @@ const send=(level,values)=>parent.postMessage({forge:true,level,text:values.map(
  try{return typeof value==='object'?JSON.stringify(value):String(value)}catch{return String(value)}
 }).join(' ').slice(0,8192)},'*');
 for (const method of ['log','info','warn','error','debug']) console[method]=(...args)=>send(method,args);
+addEventListener('click',event=>{
+ if(event.defaultPrevented || event.button!==0) return;
+ const link=event.target.closest?.('a[data-forge-page]');
+ if(link){event.preventDefault();send('navigate',[link.dataset.forgePage])}
+});
 addEventListener('error',e=>send('error',[e.message||'Script error']));
 addEventListener('unhandledrejection',e=>send('error',[String(e.reason)]));
 `
@@ -60,25 +59,49 @@ const policy =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
 const safe = (value: string) => value.replace(/<\/script/gi, '<\\/script')
 
-export async function compile(files: Files, scriptPath = '') {
-  const entry = 'index.html'
-
-  const doc = new DOMParser().parseFromString(files[entry] ?? '<div id="root"></div>', 'text/html')
-  const entries: string[] = scriptPath ? [scriptPath] : []
-  for (const element of doc.querySelectorAll('script[src], link[rel="stylesheet"]')) {
-    const name = element.getAttribute('src') || element.getAttribute('href')
-    if (name) entries.push(resolve(name, entry, files))
-    element.remove()
-  }
-  if (!scriptPath && !Object.hasOwn(files, entry)) {
-    const start = ['src/main.tsx', 'src/main.jsx', 'main.js', 'index.js'].find((p) =>
-      Object.hasOwn(files, p),
-    )
-    if (!start) throw Error('Add index.html or open a .py, .sql or JavaScript file to run it.')
+export async function compile(workspace: Files, target = '') {
+  const home = webHome(workspace)
+  const root = folder(home) ? folder(home) + '/' : ''
+  const files: Files = Object.fromEntries(
+    Object.entries(workspace)
+      .filter(([path]) => path.startsWith(root) && path !== root)
+      .map(([path, body]) => [path.slice(root.length), body]),
+  )
+  const entry = (target || home).slice(root.length)
+  if (target && !Object.hasOwn(workspace, target)) throw Error('File no longer exists: ' + target)
+  const page = isPage(entry)
+  const doc = new DOMParser().parseFromString(page ? files[entry] : '<div id="root"></div>', 'text/html')
+  const entries: string[] = []
+  if (!page) {
+    const start =
+      entry ||
+      ['src/main.tsx', 'src/main.jsx', 'main.js', 'index.js'].find((p) => Object.hasOwn(files, p))
+    if (!start) throw Error('Add index.html or open an HTML, Python, SQL or JavaScript file to run it.')
     entries.push(start)
   }
+  for (const element of doc.querySelectorAll(
+    'script[src], script[type="module"], link[rel="stylesheet"]',
+  )) {
+    const name = element.getAttribute('src') || element.getAttribute('href')
+    if (name) entries.push(resolve(name, entry, files))
+    else if (element.tagName === 'SCRIPT' && element.textContent) {
+      const path = (folder(entry) ? folder(entry) + '/' : '') + '.forge-' + crypto.randomUUID() + '.mjs'
+      files[path] = element.textContent
+      entries.push(path)
+    }
+    element.remove()
+  }
+  for (const image of doc.querySelectorAll('img[src]')) {
+    const path = localPath(image.getAttribute('src')!, entry)
+    if (path && ext(path) === 'svg' && Object.hasOwn(files, path))
+      image.setAttribute('src', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(files[path]))
+  }
+  for (const link of doc.querySelectorAll('a[href]:not([download])')) {
+    const path = linkedPage(files, entry, link.getAttribute('href')!)
+    if (path) link.setAttribute('data-forge-page', root + path)
+  }
   const original = starter().files
-  if (!scriptPath && Object.keys(original).every((p) => files[p] === original[p])) {
+  if (entry === 'index.html' && Object.keys(original).every((p) => files[p] === original[p])) {
     const [js, css] = await Promise.all(
       ['js', 'css'].map(async (ext) => {
         const res = await fetch('/runtime/orbit.' + ext)
@@ -102,7 +125,7 @@ export async function compile(files: Files, scriptPath = '') {
   }
   const output = await esbuild.build({
     stdin: {
-      contents: entries.map((p) => 'import ' + JSON.stringify('/' + p)).join(';'),
+      contents: entries.map((p) => 'import ' + JSON.stringify('/' + encodeURI(p))).join(';'),
       resolveDir: '/',
     },
     write: false,

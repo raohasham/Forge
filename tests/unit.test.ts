@@ -1,3 +1,4 @@
+import { linkedPage, localPath, webHome } from '../src/runtime/web'
 import { it, expect, vi } from 'vitest'
 import { PairSession, PAIR_LIMIT } from '../src/runtime/pair'
 import { zipSync, strToU8 } from 'fflate'
@@ -128,4 +129,29 @@ it('blocks an oversized share and invalid invitations before opening a peer conn
   } finally {
     session.dispose()
   }
+})
+
+it('detects a web root only when the wrapping folder is unambiguous', () => {
+  expect(webHome({ 'repo/': '', 'repo/index.html': '', 'repo/README.md': '' })).toBe('repo/index.html')
+  expect(webHome({ 'docs/index.html': '', 'other/index.html': '' })).toBe('')
+  expect(webHome({ 'docs/index.html': '', 'index.htm': '' })).toBe('index.htm')
+  expect(webHome({})).toBe('')
+})
+
+it('resolves nested local web paths and ignores external URLs, fragments and missing pages', () => {
+  const files = { 'index.html': '', 'docs/index.html': '', 'docs/help.htm': '', 'data.txt': '' }
+  expect(linkedPage(files, 'index.html', '/docs/')).toBe('docs/index.html')
+  expect(linkedPage(files, 'docs/index.html', 'help.htm?v=1')).toBe('docs/help.htm')
+  expect(linkedPage(files, 'docs/index.html', '/')).toBe('index.html')
+  expect(localPath('../images/my%20file.svg', 'docs/index.html')).toBe('images/my file.svg')
+  for (const href of [
+    '//external/index.html',
+    'https://example.com/',
+    '#section',
+    'missing.html',
+    '%xx',
+    '../index.html',
+    'data.txt',
+  ])
+    expect(linkedPage(files, 'index.html', href)).toBeUndefined()
 })

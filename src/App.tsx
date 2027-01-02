@@ -265,6 +265,7 @@ export default function App({
     if (fresh && 'files' in next) await save(next)
     else await getProject(next.id)
     localStorage.setItem('current', next.id)
+    sessionStorage.setItem('current', next.id)
     if (fresh && next === created.current) sessionStorage.setItem('start', next.id)
     location.reload()
   }
@@ -518,6 +519,7 @@ export default function App({
       ? []
       : [
           ['Run project or current script', Play, () => rt.run(), 'Ctrl ↵'],
+          ['Run active file', FileCode2, rt.runFile],
           ['New file', FilePlus2, () => file()],
           ['New workspace', Plus, create],
           ['Pair editing', UsersRound, pairFile],
@@ -632,6 +634,7 @@ export default function App({
   const failed = status.startsWith('Unsaved')
   const runMenu: Action[] = [
     ['Run current project', Play, () => rt.run()],
+    ['Run active file', FileCode2, rt.runFile],
     ['Start Node.js shell', Terminal, rt.boot],
     ['Stop all runtimes', Square, rt.stop],
   ]
@@ -1014,9 +1017,9 @@ export default function App({
               title="Refresh preview"
               icon={RotateCw}
               size={15}
-              run={() => (rt.url ? (rt.frame.current!.src = rt.url) : rt.preview())}
+              run={() => (rt.url ? (rt.frame.current!.src = rt.url) : rt.refresh())}
             />
-            <span>{rt.url || 'forge://' + w.name + '/index.html'}</span>
+            <span>{rt.url || 'forge://' + w.name + '/' + rt.entry}</span>
             {rt.url && (
               <button
                 title="Read the local HTTP response without a preview service worker"
